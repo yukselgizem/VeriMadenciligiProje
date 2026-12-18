@@ -1,0 +1,301 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+device=cuda train=8000 val=2000 test=7600
+W1201 18:35:48.062000 29036 site-packages\torch\distributed\elastic\multiprocessing\redirects.py:29] NOTE: Redirects are currently not supported in Windows or MacOs.
+Loading weights:   0%|          | 0/100 [00:00<?, ?it/s]Loading weights: 100%|##########| 100/100 [00:00<00:00, 1198.46it/s]
+[transformers] [1mDistilBertModel LOAD REPORT[0m from: distilbert-base-uncased
+Key                     | Status     |  | 
+------------------------+------------+--+-
+vocab_projector.bias    | UNEXPECTED |  | 
+vocab_layer_norm.weight | UNEXPECTED |  | 
+vocab_transform.bias    | UNEXPECTED |  | 
+vocab_layer_norm.bias   | UNEXPECTED |  | 
+vocab_transform.weight  | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+Loading weights:   0%|          | 0/100 [00:00<?, ?it/s]Loading weights:  35%|###5      | 35/100 [00:00<00:00, 322.94it/s]Loading weights: 100%|##########| 100/100 [00:00<00:00, 729.96it/s]
+[transformers] [1mDistilBertModel LOAD REPORT[0m from: distilbert-base-uncased
+Key                     | Status     |  | 
+------------------------+------------+--+-
+vocab_projector.bias    | UNEXPECTED |  | 
+vocab_layer_norm.weight | UNEXPECTED |  | 
+vocab_transform.bias    | UNEXPECTED |  | 
+vocab_layer_norm.bias   | UNEXPECTED |  | 
+vocab_transform.weight  | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+Loading weights:   0%|          | 0/100 [00:00<?, ?it/s]Loading weights:  27%|##7       | 27/100 [00:00<00:00, 231.29it/s]Loading weights: 100%|##########| 100/100 [00:00<00:00, 856.62it/s]
+[transformers] [1mDistilBertModel LOAD REPORT[0m from: distilbert-base-uncased
+Key                     | Status     |  | 
+------------------------+------------+--+-
+vocab_projector.bias    | UNEXPECTED |  | 
+vocab_layer_norm.weight | UNEXPECTED |  | 
+vocab_transform.bias    | UNEXPECTED |  | 
+vocab_layer_norm.bias   | UNEXPECTED |  | 
+vocab_transform.weight  | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+done seed=0 rate=0.0 baseline_tfidf final_test_f1=0.8781 (2s)
+done seed=0 rate=0.0 frozen_linear final_test_f1=0.8947 (3s)
+Loading weights:   0%|          | 0/100 [00:00<?, ?it/s]Loading weights:  46%|####6     | 46/100 [00:00<00:00, 432.18it/s]Loading weights: 100%|##########| 100/100 [00:00<00:00, 601.67it/s]
+[transformers] [1mDistilBertForSequenceClassification LOAD REPORT[0m from: distilbert-base-uncased
+Key                     | Status     | 
+------------------------+------------+-
+vocab_projector.bias    | UNEXPECTED | 
+vocab_layer_norm.weight | UNEXPECTED | 
+vocab_transform.bias    | UNEXPECTED | 
+vocab_layer_norm.bias   | UNEXPECTED | 
+vocab_transform.weight  | UNEXPECTED | 
+pre_classifier.weight   | MISSING    | 
+classifier.weight       | MISSING    | 
+classifier.bias         | MISSING    | 
+pre_classifier.bias     | MISSING    | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+- MISSING:	those params were newly initialized because missing from the checkpoint. Consider training on your downstream task.
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+device=cuda train=8000 val=2000 test=7600
+skip seed=0 rate=0.0 baseline_tfidf
+skip seed=0 rate=0.0 frozen_linear
+W1201 18:43:04.675000 12920 site-packages\torch\distributed\elastic\multiprocessing\redirects.py:29] NOTE: Redirects are currently not supported in Windows or MacOs.
+Loading weights:   0%|          | 0/100 [00:00<?, ?it/s]Loading weights:  29%|##9       | 29/100 [00:00<00:00, 261.93it/s]Loading weights: 100%|##########| 100/100 [00:00<00:00, 781.13it/s]
+[transformers] [1mDistilBertForSequenceClassification LOAD REPORT[0m from: distilbert-base-uncased
+Key                     | Status     | 
+------------------------+------------+-
+vocab_transform.weight  | UNEXPECTED | 
+vocab_layer_norm.weight | UNEXPECTED | 
+vocab_layer_norm.bias   | UNEXPECTED | 
+vocab_transform.bias    | UNEXPECTED | 
+vocab_projector.bias    | UNEXPECTED | 
+pre_classifier.bias     | MISSING    | 
+classifier.bias         | MISSING    | 
+pre_classifier.weight   | MISSING    | 
+classifier.weight       | MISSING    | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+- MISSING:	those params were newly initialized because missing from the checkpoint. Consider training on your downstream task.
+done seed=0 rate=0.0 finetune final_test_f1=0.9116 (180s)
+done seed=0 rate=0.2 baseline_tfidf final_test_f1=0.8697 (3s)
+done seed=0 rate=0.2 frozen_linear final_test_f1=0.8891 (2s)
+Loading weights:   0%|          | 0/100 [00:00<?, ?it/s]Loading weights:  47%|####6     | 47/100 [00:00<00:00, 444.70it/s]Loading weights: 100%|##########| 100/100 [00:00<00:00, 829.06it/s]
+[transformers] [1mDistilBertForSequenceClassification LOAD REPORT[0m from: distilbert-base-uncased
+Key                     | Status     | 
+------------------------+------------+-
+vocab_transform.weight  | UNEXPECTED | 
+vocab_layer_norm.weight | UNEXPECTED | 
+vocab_layer_norm.bias   | UNEXPECTED | 
+vocab_transform.bias    | UNEXPECTED | 
+vocab_projector.bias    | UNEXPECTED | 
+pre_classifier.bias     | MISSING    | 
+classifier.bias         | MISSING    | 
+pre_classifier.weight   | MISSING    | 
+classifier.weight       | MISSING    | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+- MISSING:	those params were newly initialized because missing from the checkpoint. Consider training on your downstream task.
+done seed=0 rate=0.2 finetune final_test_f1=0.8181 (157s)
+done seed=0 rate=0.4 baseline_tfidf final_test_f1=0.8130 (3s)
+done seed=0 rate=0.4 frozen_linear final_test_f1=0.8499 (2s)
+Loading weights:   0%|          | 0/100 [00:00<?, ?it/s]Loading weights:  40%|####      | 40/100 [00:00<00:00, 328.24it/s]Loading weights: 100%|##########| 100/100 [00:00<00:00, 688.15it/s]
+[transformers] [1mDistilBertForSequenceClassification LOAD REPORT[0m from: distilbert-base-uncased
+Key                     | Status     | 
+------------------------+------------+-
+vocab_transform.weight  | UNEXPECTED | 
+vocab_layer_norm.weight | UNEXPECTED | 
+vocab_layer_norm.bias   | UNEXPECTED | 
+vocab_transform.bias    | UNEXPECTED | 
+vocab_projector.bias    | UNEXPECTED | 
+pre_classifier.bias     | MISSING    | 
+classifier.bias         | MISSING    | 
+pre_classifier.weight   | MISSING    | 
+classifier.weight       | MISSING    | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+- MISSING:	those params were newly initialized because missing from the checkpoint. Consider training on your downstream task.
+done seed=0 rate=0.4 finetune final_test_f1=0.5582 (158s)
+done seed=0 rate=0.6 baseline_tfidf final_test_f1=0.6134 (3s)
+done seed=0 rate=0.6 frozen_linear final_test_f1=0.7183 (2s)
+Loading weights:   0%|          | 0/100 [00:00<?, ?it/s]Loading weights:  33%|###3      | 33/100 [00:00<00:00, 325.02it/s]Loading weights: 100%|##########| 100/100 [00:00<00:00, 760.52it/s]
+[transformers] [1mDistilBertForSequenceClassification LOAD REPORT[0m from: distilbert-base-uncased
+Key                     | Status     | 
+------------------------+------------+-
+vocab_transform.weight  | UNEXPECTED | 
+vocab_layer_norm.weight | UNEXPECTED | 
+vocab_layer_norm.bias   | UNEXPECTED | 
+vocab_transform.bias    | UNEXPECTED | 
+vocab_projector.bias    | UNEXPECTED | 
+pre_classifier.bias     | MISSING    | 
+classifier.bias         | MISSING    | 
+pre_classifier.weight   | MISSING    | 
+classifier.weight       | MISSING    | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+- MISSING:	those params were newly initialized because missing from the checkpoint. Consider training on your downstream task.
+done seed=0 rate=0.6 finetune final_test_f1=0.4350 (159s)
+done seed=1 rate=0.0 baseline_tfidf final_test_f1=0.8781 (2s)
+done seed=1 rate=0.0 frozen_linear final_test_f1=0.8938 (2s)
+Loading weights:   0%|          | 0/100 [00:00<?, ?it/s]Loading weights:  28%|##8       | 28/100 [00:00<00:00, 272.55it/s]Loading weights: 100%|##########| 100/100 [00:00<00:00, 811.49it/s]
+[transformers] [1mDistilBertForSequenceClassification LOAD REPORT[0m from: distilbert-base-uncased
+Key                     | Status     | 
+------------------------+------------+-
+vocab_transform.weight  | UNEXPECTED | 
+vocab_layer_norm.weight | UNEXPECTED | 
+vocab_layer_norm.bias   | UNEXPECTED | 
+vocab_transform.bias    | UNEXPECTED | 
+vocab_projector.bias    | UNEXPECTED | 
+pre_classifier.bias     | MISSING    | 
+classifier.bias         | MISSING    | 
+pre_classifier.weight   | MISSING    | 
+classifier.weight       | MISSING    | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+- MISSING:	those params were newly initialized because missing from the checkpoint. Consider training on your downstream task.
+done seed=1 rate=0.0 finetune final_test_f1=0.8990 (159s)
+done seed=1 rate=0.2 baseline_tfidf final_test_f1=0.8623 (3s)
+done seed=1 rate=0.2 frozen_linear final_test_f1=0.8821 (2s)
+Loading weights:   0%|          | 0/100 [00:00<?, ?it/s]Loading weights:  49%|####9     | 49/100 [00:00<00:00, 477.45it/s]Loading weights: 100%|##########| 100/100 [00:00<00:00, 697.24it/s]
+[transformers] [1mDistilBertForSequenceClassification LOAD REPORT[0m from: distilbert-base-uncased
+Key                     | Status     | 
+------------------------+------------+-
+vocab_transform.weight  | UNEXPECTED | 
+vocab_layer_norm.weight | UNEXPECTED | 
+vocab_layer_norm.bias   | UNEXPECTED | 
+vocab_transform.bias    | UNEXPECTED | 
+vocab_projector.bias    | UNEXPECTED | 
+pre_classifier.bias     | MISSING    | 
+classifier.bias         | MISSING    | 
+pre_classifier.weight   | MISSING    | 
+classifier.weight       | MISSING    | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+- MISSING:	those params were newly initialized because missing from the checkpoint. Consider training on your downstream task.
+done seed=1 rate=0.2 finetune final_test_f1=0.8125 (160s)
+done seed=1 rate=0.4 baseline_tfidf final_test_f1=0.8180 (3s)
+done seed=1 rate=0.4 frozen_linear final_test_f1=0.8655 (2s)
+Loading weights:   0%|          | 0/100 [00:00<?, ?it/s]Loading weights:  35%|###5      | 35/100 [00:00<00:00, 291.26it/s]Loading weights: 100%|##########| 100/100 [00:00<00:00, 832.17it/s]
+[transformers] [1mDistilBertForSequenceClassification LOAD REPORT[0m from: distilbert-base-uncased
+Key                     | Status     | 
+------------------------+------------+-
+vocab_transform.weight  | UNEXPECTED | 
+vocab_layer_norm.weight | UNEXPECTED | 
+vocab_layer_norm.bias   | UNEXPECTED | 
+vocab_transform.bias    | UNEXPECTED | 
+vocab_projector.bias    | UNEXPECTED | 
+pre_classifier.bias     | MISSING    | 
+classifier.bias         | MISSING    | 
+pre_classifier.weight   | MISSING    | 
+classifier.weight       | MISSING    | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+- MISSING:	those params were newly initialized because missing from the checkpoint. Consider training on your downstream task.
+done seed=1 rate=0.4 finetune final_test_f1=0.6171 (161s)
+done seed=1 rate=0.6 baseline_tfidf final_test_f1=0.6058 (2s)
+done seed=1 rate=0.6 frozen_linear final_test_f1=0.7895 (2s)
+Loading weights:   0%|          | 0/100 [00:00<?, ?it/s]Loading weights:  44%|####4     | 44/100 [00:00<00:00, 376.32it/s]Loading weights: 100%|##########| 100/100 [00:00<00:00, 855.28it/s]
+[transformers] [1mDistilBertForSequenceClassification LOAD REPORT[0m from: distilbert-base-uncased
+Key                     | Status     | 
+------------------------+------------+-
+vocab_transform.weight  | UNEXPECTED | 
+vocab_layer_norm.weight | UNEXPECTED | 
+vocab_layer_norm.bias   | UNEXPECTED | 
+vocab_transform.bias    | UNEXPECTED | 
+vocab_projector.bias    | UNEXPECTED | 
+pre_classifier.bias     | MISSING    | 
+classifier.bias         | MISSING    | 
+pre_classifier.weight   | MISSING    | 
+classifier.weight       | MISSING    | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+- MISSING:	those params were newly initialized because missing from the checkpoint. Consider training on your downstream task.
+done seed=1 rate=0.6 finetune final_test_f1=0.4782 (162s)
+done seed=2 rate=0.0 baseline_tfidf final_test_f1=0.8781 (2s)
+done seed=2 rate=0.0 frozen_linear final_test_f1=0.8939 (2s)
+Loading weights:   0%|          | 0/100 [00:00<?, ?it/s]Loading weights:  12%|#2        | 12/100 [00:00<00:00, 117.42it/s]Loading weights: 100%|##########| 100/100 [00:00<00:00, 802.38it/s]
+[transformers] [1mDistilBertForSequenceClassification LOAD REPORT[0m from: distilbert-base-uncased
+Key                     | Status     | 
+------------------------+------------+-
+vocab_transform.weight  | UNEXPECTED | 
+vocab_layer_norm.weight | UNEXPECTED | 
+vocab_layer_norm.bias   | UNEXPECTED | 
+vocab_transform.bias    | UNEXPECTED | 
+vocab_projector.bias    | UNEXPECTED | 
+pre_classifier.bias     | MISSING    | 
+classifier.bias         | MISSING    | 
+pre_classifier.weight   | MISSING    | 
+classifier.weight       | MISSING    | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+- MISSING:	those params were newly initialized because missing from the checkpoint. Consider training on your downstream task.
+done seed=2 rate=0.0 finetune final_test_f1=0.9132 (162s)
+done seed=2 rate=0.2 baseline_tfidf final_test_f1=0.8647 (3s)
+done seed=2 rate=0.2 frozen_linear final_test_f1=0.8875 (2s)
+Loading weights:   0%|          | 0/100 [00:00<?, ?it/s]Loading weights:  42%|####2     | 42/100 [00:00<00:00, 400.05it/s]Loading weights: 100%|##########| 100/100 [00:00<00:00, 787.49it/s]
+[transformers] [1mDistilBertForSequenceClassification LOAD REPORT[0m from: distilbert-base-uncased
+Key                     | Status     | 
+------------------------+------------+-
+vocab_transform.weight  | UNEXPECTED | 
+vocab_layer_norm.weight | UNEXPECTED | 
+vocab_layer_norm.bias   | UNEXPECTED | 
+vocab_transform.bias    | UNEXPECTED | 
+vocab_projector.bias    | UNEXPECTED | 
+pre_classifier.bias     | MISSING    | 
+classifier.bias         | MISSING    | 
+pre_classifier.weight   | MISSING    | 
+classifier.weight       | MISSING    | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+- MISSING:	those params were newly initialized because missing from the checkpoint. Consider training on your downstream task.
+done seed=2 rate=0.2 finetune final_test_f1=0.8191 (163s)
+done seed=2 rate=0.4 baseline_tfidf final_test_f1=0.8252 (3s)
+done seed=2 rate=0.4 frozen_linear final_test_f1=0.8725 (2s)
+Loading weights:   0%|          | 0/100 [00:00<?, ?it/s]Loading weights:  50%|#####     | 50/100 [00:00<00:00, 360.14it/s]Loading weights: 100%|##########| 100/100 [00:00<00:00, 648.89it/s]
+[transformers] [1mDistilBertForSequenceClassification LOAD REPORT[0m from: distilbert-base-uncased
+Key                     | Status     | 
+------------------------+------------+-
+vocab_transform.weight  | UNEXPECTED | 
+vocab_layer_norm.weight | UNEXPECTED | 
+vocab_layer_norm.bias   | UNEXPECTED | 
+vocab_transform.bias    | UNEXPECTED | 
+vocab_projector.bias    | UNEXPECTED | 
+pre_classifier.bias     | MISSING    | 
+classifier.bias         | MISSING    | 
+pre_classifier.weight   | MISSING    | 
+classifier.weight       | MISSING    | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+- MISSING:	those params were newly initialized because missing from the checkpoint. Consider training on your downstream task.
+done seed=2 rate=0.4 finetune final_test_f1=0.6353 (163s)
+done seed=2 rate=0.6 baseline_tfidf final_test_f1=0.6149 (3s)
+done seed=2 rate=0.6 frozen_linear final_test_f1=0.7913 (2s)
+Loading weights:   0%|          | 0/100 [00:00<?, ?it/s]Loading weights:  67%|######7   | 67/100 [00:00<00:00, 572.47it/s]Loading weights: 100%|##########| 100/100 [00:00<00:00, 683.36it/s]
+[transformers] [1mDistilBertForSequenceClassification LOAD REPORT[0m from: distilbert-base-uncased
+Key                     | Status     | 
+------------------------+------------+-
+vocab_transform.weight  | UNEXPECTED | 
+vocab_layer_norm.weight | UNEXPECTED | 
+vocab_layer_norm.bias   | UNEXPECTED | 
+vocab_transform.bias    | UNEXPECTED | 
+vocab_projector.bias    | UNEXPECTED | 
+pre_classifier.bias     | MISSING    | 
+classifier.bias         | MISSING    | 
+pre_classifier.weight   | MISSING    | 
+classifier.weight       | MISSING    | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+- MISSING:	those params were newly initialized because missing from the checkpoint. Consider training on your downstream task.
+done seed=2 rate=0.6 finetune final_test_f1=0.4285 (163s)

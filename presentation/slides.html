@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gürültülü Etiketler ve Erken Durdurma — BLG 607 Proje Sunumu</title>
+<style>
+  :root { --bg:#fff; --fg:#1c2430; --mut:#5b6675; --acc:#1f5fbf; --acc2:#d9631e; --line:#dfe4ea; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:#10151c; font-family:"Segoe UI",system-ui,sans-serif; }
+  .slide { display:none; position:absolute; inset:0; margin:auto; width:min(100vw, 177.78vh); height:min(100vh, 56.25vw);
+           background:var(--bg); color:var(--fg); padding:4.2vmin 6vmin; overflow:hidden; font-size:min(2.1vw,3.7vh); line-height:1.35; }
+  .slide.on { display:flex; flex-direction:column; }
+  h1 { font-size:2.1em; margin:.2em 0 .1em; line-height:1.15; }
+  h2 { font-size:1.45em; margin:0 0 .5em; padding-bottom:.25em; border-bottom:3px solid var(--acc); }
+  .sub { color:var(--mut); }
+  ul { margin:.2em 0; padding-left:1.1em; } li { margin:.28em 0; }
+  .cols { display:flex; gap:3vmin; flex:1; min-height:0; align-items:center; }
+  .cols > div { flex:1; min-width:0; }
+  img { max-width:100%; max-height:100%; object-fit:contain; }
+  .fig { display:flex; justify-content:center; align-items:center; min-height:0; }
+  table { border-collapse:collapse; width:100%; font-size:.85em; }
+  th,td { padding:.28em .5em; border-bottom:1px solid var(--line); text-align:center; }
+  th { background:#f2f5f9; } td:first-child,th:first-child { text-align:left; }
+  .hl { color:var(--acc2); font-weight:700; } .b { color:var(--acc); font-weight:700; }
+  .box { background:#f2f5f9; border-left:5px solid var(--acc); padding:.5em .8em; margin:.5em 0; border-radius:4px; }
+  .warn { border-left-color:var(--acc2); }
+  code { background:#eef1f5; padding:.05em .35em; border-radius:3px; font-size:.9em; }
+  .foot { position:absolute; right:3vmin; bottom:1.6vmin; color:var(--mut); font-size:.6em; }
+  .notes { display:none; position:absolute; left:0; right:0; bottom:0; background:rgba(16,21,28,.94); color:#eaf0f7;
+           padding:1.2vmin 3vmin; font-size:.62em; line-height:1.35; max-height:38%; overflow:auto; }
+  body.shownotes .slide.on .notes { display:block; }
+  .big { font-size:1.25em; }
+  @media print { .slide { display:flex !important; position:relative; page-break-after:always; } .notes{display:none !important} }
+</style>
+</head>
+<body>
+
+<section class="slide">
+  <div style="margin:auto 0">
+    <h1>Gürültülü etiketler, erken durdurma<br>ve ince ayar</h1>
+    <p class="big sub">Etiket gürültüsü arttıkça tam ince ayar ile dondurulmuş temsil + doğrusal sınıflandırıcı nasıl ayrışır?</p>
+    <p class="sub">BLG 607 — Veri Madenciliği Proje Sunumu<br>Yazar adları · Aralık 2026</p>
+  </div>
+  <div class="notes"><b>(0:30)</b> Kendimi tanıt. Tek cümle: "Yanlış etiketli veride transformerı kaç epoch eğitmemiz gerektiğini ve bunun modeli nasıl kullandığımıza bağlı olup olmadığını inceledim." Sunum akışı: problem → soru/hipotez → yöntem → sonuçlar → mekanizma → sınırlılıklar → demo.</div>
+</section>
+
+<section class="slide">
+  <h2>1 · Problem ve önem</h2>
+  <ul>
+    <li>Gerçek metin etiketleri (kitle kaynak, kural, zayıf denetim) <b>hatalıdır</b>.</li>
+    <li>Derin ağlar rastgele etiketleri bile öğrenebilir (Zhang vd. 2017); ama önce temiz/basit örüntüleri, <b>yanlış örnekleri sonra ezberler</b> (Arpit vd. 2017).</li>
+    <li>Sonuç: <b>kaç epoch eğitildiği</b> kritik. Çoğu zaman temiz doğrulama kümesi de yok.</li>
+    <li>Önceden eğitilmiş transformerlar iki biçimde kullanılır: <b>tam ince ayar</b> (tüm parametreler) veya <b>dondurulmuş gövde + doğrusal katman</b>. Ezberleme kapasiteleri çok farklı.</li>
+  </ul>
+  <div class="box">Soru: Erken durdurma (ED) ne kadar işe yarıyor — ve bu, modeli nasıl kullandığımıza bağlı mı?</div>
+  <div class="notes"><b>(1:30)</b> Pratik motivasyon: ED'yi bedava bir hile sanıyoruz; değerini gürültü oranına göre sayıya dökmek istedim. Yeni algoritma önermiyorum; var olan bir fikri iki kullanım biçimi için nicelleştiriyorum.</div>
+</section>
+
+<section class="slide">
+  <h2>2 · Araştırma sorusu ve hipotez</h2>
+  <div class="box"><b>AS.</b> Etiket gürültüsü arttıkça, tam ince ayarlı transformer ile dondurulmuş temsil + doğrusal sınıflandırıcının temiz test başarısı ve erken durdurmaya bağımlılığı nasıl farklılaşır?</div>
+  <div class="box"><b>Hipotez.</b> Simetrik gürültü oranı arttıkça ED'nin sağladığı temiz test F1 kazancı <b>G</b>, ince ayarda dondurulmuş+doğrusal modele göre <b>daha hızlı artar</b>.</div>
+  <p class="big"><span class="b">G</span> = F1<sub>test, temiz</sub>(gürültülü val'da en iyi epoch) − F1<sub>test, temiz</sub>(son epoch)</p>
+  <ul><li>Proje süresince AS ve hipotez <b>değişmedi</b>; sonradan yalnızca ek ölçümler eklendi (ezberleme, temiz-val ED).</li></ul>
+  <div class="notes"><b>(1:00)</b> G'yi açıkla: aynı koşunun iki noktasını karşılaştırır → ek rastgelelik yok. ED ayrı koşu değil, epoch loglarından post-hoc. Gürültülü val kullanıyoruz çünkü pratikte elimizdeki tek sinyal bu.</div>
+</section>
+
+<section class="slide">
+  <h2>3 · Veri ve hazırlık (sıra önemli)</h2>
+  <div class="cols">
+    <div>
+      <ul>
+        <li><b>AG News</b> (4 sınıf: World, Sports, Business, Sci/Tech)</li>
+        <li>Eğitimden <b>stratified 10k</b> → <b>8k train / 2k val</b></li>
+        <li>Test = <b>resmi test (7600)</b>, <span class="hl">asla gürültülenmez</span></li>
+        <li><b>Önce böl, sonra gürültü</b> (yalnızca train+val)</li>
+        <li>Simetrik gürültü: tam <code>round(r·n)</code> etiket, doğru sınıf dışındaki 3 sınıftan <b>eşit olasılıkla</b> birine çevrilir; seed'e bağlı</li>
+      </ul>
+    </div>
+    <div>
+      <table>
+        <tr><th>Adım</th><th>Gürültü?</th></tr>
+        <tr><td>1. Stratified 10k alt örnek</td><td>—</td></tr>
+        <tr><td>2. 8k train / 2k val bölme</td><td>—</td></tr>
+        <tr><td>3. Gürültü ekleme</td><td class="b">train, val</td></tr>
+        <tr><td>Resmi test (7600)</td><td class="hl">hayır</td></tr>
+      </table>
+      <p class="sub" style="font-size:.8em">Birim testleri: gerçek oran, çevrilen etiket asla doğru sınıfta kalmaz, girdi değişmez, seed tekrarlanabilir, test dokunulmamış.</p>
+    </div>
+  </div>
+  <div class="notes"><b>(1:30)</b> Neden tam sayıda çevirme: her koşuda gerçek oran = nominal oran; seed farkı "kaçı" değil "hangileri" yanlış olduğundan gelir. Neden %60 sınır: K=4'te %75'te etiketler tamamen bağımsız; %60'ta doğru sınıf (0,4) hâlâ en olası tek etiket.</div>
+</section>
+
+<section class="slide">
+  <h2>4 · Yöntemler ve gerekçeleri</h2>
+  <table>
+    <tr><th>Strateji</th><th>Ne yapar</th><th>Neden</th></tr>
+    <tr><td><b>finetune</b></td><td>Tüm DistilBERT eğitilir · AdamW 2e-5 · batch 32 · 8 epoch · fp16 · <b>ED yok</b>, her epoch loglanır</td><td>Maksimum ezberleme kapasitesi; tüm yörüngeyi gözlemek</td></tr>
+    <tr><td><b>frozen_linear</b></td><td>Gövde dondurulur; mean-pooled embedding bir kez hesaplanıp önbelleğe alınır; tek <code>Linear</code> · Adam · 8 epoch</td><td>Aynı gövde, kısıtlı kapasite → farkın kaynağı "ne kadarı değişebilir"</td></tr>
+    <tr><td><b>baseline_tfidf</b></td><td>TF-IDF (1–2-gram) + Lojistik Regresyon; epoch yok, ΔF1 raporlanır</td><td>Transformer olmayan referans</td></tr>
+  </table>
+  <ul>
+    <li>Tüm sinirsel modeller aynı gövde: <code>distilbert-base-uncased</code>, max_len 128. Hiperparametreler <b>bilerek ayarlanmadı</b> (standart varsayılanlar).</li>
+    <li>Metrik: <b>makro-F1</b> (sınıflar dengeli; sınıf bazında hatayı da gösterir).</li>
+  </ul>
+  <div class="notes"><b>(1:30)</b> Mean pooling: DistilBERT'te [CLS] ayrı cümle hedefiyle eğitilmedi. DistilBERT seçimi: 36 deneyi tek 8 GB GPU'da ~35 dk'da koşturabilmek. Dürüst not: iki model farklı optimizer/öğrenme oranı kullanıyor (AdamW 2e-5 vs Adam 1e-3) — sınırlılıklarda var.</div>
+</section>
+
+<section class="slide">
+  <h2>5 · Deneysel düzenek</h2>
+  <div class="cols">
+    <div>
+      <ul>
+        <li>Gürültü: <b>%0 / 20 / 40 / 60</b></li>
+        <li>Seed: <b>0, 1, 2</b> (gürültü, başlangıç, veri sırası)</li>
+        <li>Strateji: 3 → toplam <b>4 × 3 × 3 = 36 koşu</b></li>
+        <li>Her epoch: gürültülü val F1, <b>temiz test F1</b>, gürültülü train doğruluğu</li>
+        <li>ED = gürültülü val F1'i en yüksek epoch (post-hoc, eşitlikte en erken)</li>
+        <li>Biten koşu atlanır → kaldığı yerden devam (elektrik kesintisinde denendi)</li>
+      </ul>
+    </div>
+    <div>
+      <div class="box">Hipotezi iki yolla sınıyoruz:<br>① her seed için G'ye gürültüye karşı <b>doğru uydur</b> (eğim)<br>② her seed'de <b>ΔG = G<sub>ft</sub> − G<sub>frozen</sub></b> işareti</div>
+      <p class="sub">Donanım: RTX 2080 SUPER · bir ince ayar koşusu ≈ 163 sn · tüm deney ≈ 35 dk</p>
+    </div>
+  </div>
+  <div class="notes"><b>(1:00)</b> Seed'ler yalnızca gürültüyü/başlangıcı değiştirir; 10k alt örnek ve bölme sabit — sınırlılık.</div>
+</section>
+
+<section class="slide">
+  <h2>6 · Sonuç 1 — ED kazancı G gürültüyle nasıl büyüyor?</h2>
+  <div class="cols">
+    <div class="fig" style="flex:1.1"><img src="figs/G_vs_noise.png" alt="G vs noise"></div>
+    <div>
+      <table>
+        <tr><th>Gürültü</th><th>G finetune</th><th>G frozen</th></tr>
+        <tr><td>%0</td><td>0,005</td><td>0,000</td></tr>
+        <tr><td>%20</td><td>0,085</td><td>0,006</td></tr>
+        <tr><td>%40</td><td>0,290</td><td>0,018</td></tr>
+        <tr><td>%60</td><td class="hl">0,402</td><td>0,050</td></tr>
+      </table>
+      <ul style="font-size:.85em">
+        <li>Eğim (10 puan başına): finetune <b>≈0,070</b>, frozen <b>≈0,008</b></li>
+        <li><b>3 seed'in 3'ünde</b> ΔG &gt; 0 (0,07–0,38)</li>
+      </ul>
+    </div>
+  </div>
+  <div class="notes"><b>(1:30)</b> Hata çubukları seed std (n=3). %60'ta frozen'ın seed'leri tutarsız (G 0,016–0,088) → büyüklüğü belirsiz, ama yön her seed'de aynı.</div>
+</section>
+
+<section class="slide">
+  <h2>7 · Sonuç 2 — ED olmadan ve ED ile temiz test F1</h2>
+  <table>
+    <tr><th rowspan="2">Gürültü</th><th colspan="2">finetune</th><th colspan="2">frozen_linear</th><th>tfidf</th></tr>
+    <tr><th>Son epoch</th><th>ED</th><th>Son epoch</th><th>ED</th><th>—</th></tr>
+    <tr><td>%0</td><td>0,908</td><td>0,913</td><td>0,894</td><td>0,894</td><td>0,878</td></tr>
+    <tr><td>%20</td><td class="hl">0,817</td><td class="b">0,901</td><td>0,886</td><td>0,892</td><td>0,866</td></tr>
+    <tr><td>%40</td><td class="hl">0,604</td><td class="b">0,894</td><td>0,863</td><td>0,880</td><td>0,819</td></tr>
+    <tr><td>%60</td><td class="hl">0,447</td><td class="b">0,849</td><td>0,766</td><td>0,816</td><td>0,611</td></tr>
+  </table>
+  <ul>
+    <li><b>ED olmadan</b> ince ayar %20'de zaten frozen'ın altında; %60'ta TF-IDF'in de altında.</li>
+    <li><b>ED ile</b> ince ayar her gürültü düzeyinde en iyi model → frozen'ın "dayanıklılığı" yalnızca <b>son epoch'ta karşılaştırmanın</b> sonucu.</li>
+  </ul>
+  <div class="notes"><b>(1:00)</b> Pratik mesaj: ince ayarı gürültülü veride ED'siz kullanmak çok riskli; ED ile en iyisi. Önemli: ED'li ince ayarın %60'ta 0,849 olması TF-IDF'in 0,611'inden çok iyi.</div>
+</section>
+
+<section class="slide">
+  <h2>8 · Epoch eğrileri</h2>
+  <div class="cols">
+    <div class="fig"><img src="figs/curves_finetune.png" alt="finetune curves"></div>
+    <div class="fig"><img src="figs/curves_frozen_linear.png" alt="frozen curves"></div>
+  </div>
+  <ul style="font-size:.9em">
+    <li>finetune: en iyi epoch %20+ gürültüde ortalama <b>1,3–1,7</b> (temiz veride 3,3); sonra temiz test F1 çöküyor.</li>
+    <li>frozen_linear: %0–40 gürültüde eğriler neredeyse düz (çöküş yok); %60'ta düşük ve dalgalı (seed'ler arası farklı); en iyi epoch daha geç.</li>
+  </ul>
+  <div class="notes"><b>(1:00)</b> Sol: ilk 1–2 epoch'tan sonra düşüş, gürültü arttıkça dik. Sağ: düşüş yok/çok az.</div>
+</section>
+
+<section class="slide">
+  <h2>9 · Mekanizma — model gerçekten ezberliyor mu?</h2>
+  <div class="fig" style="flex:1"><img src="figs/mechanism_finetune.png" alt="mechanism finetune"></div>
+  <div style="font-size:.85em">
+    <b>finetune, eğitim kümesi:</b> turuncu = çevrilmiş örneklerde <i>yanlış etikete</i> uyum (ezberleme); yeşil kesikli = aynı örneklerde <i>gerçek</i> etikete doğruluk.
+    <ul>
+      <li>%40: epoch 1'de ezberleme <b>%5</b> (gerçek etikete doğruluk %88) → epoch 8'de <b>%95</b> (gerçek etiket %1).</li>
+      <li>frozen_linear'da ezberleme sonunda yalnızca <b>%5–10</b>.</li>
+    </ul>
+  </div>
+  <div class="notes"><b>(1:30)</b> Bu, ara rapordaki "alt sınır" argümanının (≥%66/81/90) doğrudan ölçümle doğrulanması: gerçek değerler %89/95/98,5. Model önce yanlış etiketli örnekleri DOĞRU (gerçek etikete göre) sınıflıyor, sonra yanlış etikete kaydırıyor — "önce temiz sinyali öğrenir, sonra gürültüyü ezberler" doğrudan görülüyor.</div>
+</section>
+
+<section class="slide">
+  <h2>10 · ED'yi sınırlayan gürültülü doğrulama mı?</h2>
+  <table>
+    <tr><th>Model</th><th>Gürültü</th><th>G (gürültülü val ile seçim)</th><th>G (temiz val ile seçim)</th></tr>
+    <tr><td>finetune</td><td>%20</td><td>0,085</td><td>0,085</td></tr>
+    <tr><td>finetune</td><td>%40</td><td>0,290</td><td>0,289</td></tr>
+    <tr><td>finetune</td><td>%60</td><td>0,402</td><td>0,402</td></tr>
+    <tr><td>frozen_linear</td><td>%60</td><td>0,050</td><td>0,059</td></tr>
+  </table>
+  <div class="box warn"><b>Hayır.</b> Epoch'u temiz doğrulama etiketleriyle seçmek neredeyse hiçbir şey değiştirmiyor. Yüksek gürültüde ED'li F1'in düşmesi, modelin gürültülü etiketlerden zaten daha az öğrenmesinden geliyor — model seçiminden değil.</div>
+  <ul><li>Pratik anlam: temiz doğrulama kümesi olmasa da ED bu düzenekte neredeyse aynı kazancı verir.</li></ul>
+  <div class="notes"><b>(1:00)</b> Ara raporda "gürültülü val seçimi zayıflatır" tahminim vardı; ölçüm bunu yanlışladı, raporu düzelttim. Hipotezlerin desteklenmemesi başarısızlık değil — burada kendi tahminimi verinin düzelttiği bir örnek.</div>
+</section>
+
+<section class="slide">
+  <h2>11 · AS ve hipotez ne ölçüde yanıtlandı?</h2>
+  <div class="box"><b>Hipotez: destekleniyor</b> — G, finetune'da frozen'dan çok daha hızlı artıyor (eğim ≈0,070 vs ≈0,008; 3/3 seed'de aynı yön).</div>
+  <ul>
+    <li><b>AS (temiz test başarısı):</b> ED'siz ince ayar gürültüde en kırılgan; ED ile en iyi model.</li>
+    <li><b>AS (ED bağımlılığı):</b> ince ayar ED'ye güçlü bağımlı (G≤0,40), frozen'da neredeyse bağımsız (G≤0,05).</li>
+    <li><b>Mekanizma:</b> fark, ince ayarın yanlış etiketleri ezberlemesiyle uyumlu ve doğrudan ölçüldü.</li>
+  </ul>
+  <div class="box warn"><b>Kesin söylemediğimiz:</b> farkın <i>yalnızca</i> kapasiteden geldiği (optimizer farkı kontrol edilmedi) ve başka veri/model/gürültü türlerine genellenebildiği.</div>
+  <div class="notes"><b>(1:00)</b> Hocanın "ne ölçüde" sorusu: yön net ve tutarlı; büyüklük n=3 ile kabaca; nedensellik (kapasite) için öğrenme oranı taraması gerekir.</div>
+</section>
+
+<section class="slide">
+  <h2>12 · Sınırlılıklar</h2>
+  <ul>
+    <li><b>3 seed</b> (std n=3); alt örnek ve bölme sabit.</li>
+    <li><b>Tek veri kümesi</b> (4 sınıf, kolay), <b>tek gövde</b>, <b>yalnızca simetrik gürültü</b>.</li>
+    <li><b>İki model yalnızca kapasite bakımından farklı değil:</b> AdamW 2e-5 + fp16 vs Adam 1e-3; hiçbiri ayarlanmadı. (Frozen %0 gürültüde 5. epoch'ta platoda → yetersiz eğitim olası değil, ama öğrenme oranı taraması yapılmadı.)</li>
+    <li><b>G eğitim bütçesine bağlı</b> (8 epoch, zamanlayıcı yok).</li>
+    <li>Train doğruluğu finetune'da eğitim sırasında, frozen'da epoch sonunda ölçüldü (yalnızca ana tabloda; mekanizma analizinde ikisi de eval modunda ölçüldü).</li>
+    <li>Gerçek gürültü genellikle <b>sınıfa bağlı</b>; simetrik gürültü bunu yakalamaz.</li>
+  </ul>
+  <div class="notes"><b>(1:00)</b> Dürüstçe say; hoca bunları nasılsa soracak.</div>
+</section>
+
+<section class="slide">
+  <h2>13 · Alternatif yaklaşımlar ve devam</h2>
+  <div class="cols">
+    <div>
+      <p class="b">Alternatif yöntemler</p>
+      <ul>
+        <li>Gürültüye dayanıklı eğitim: <b>etiket yumuşatma</b>, GCE/simetrik kayıp, Co-teaching, DivideMix</li>
+        <li><b>Kısmi ince ayar</b>: LoRA / yalnızca üst katmanlar (iki uç arasında)</li>
+        <li><b>Kayıp-tabanlı örnek ayıklama</b> / yeniden etiketleme (cleanlab)</li>
+        <li>Düşük öğrenme oranı + ısınma/çizelge</li>
+      </ul>
+    </div>
+    <div>
+      <p class="b">Sonraki deneyler</p>
+      <ul>
+        <li>Asimetrik (sınıfa bağlı) gürültü</li>
+        <li>İkinci, daha zor/çok sınıflı veri kümesi</li>
+        <li>5–10 seed, daha sık gürültü ızgarası, G farkı için güven aralığı</li>
+        <li>Öğrenme oranı/optimizer taraması (kapasite iddiasını kesinleştirmek)</li>
+      </ul>
+    </div>
+  </div>
+  <div class="notes"><b>(1:00)</b> "Neden ED yerine bunları denemediniz?" → kapsam; ED en basit ve en yaygın savunma, temel karşılaştırma olarak seçildi.</div>
+</section>
+
+<section class="slide">
+  <h2>14 · Demo</h2>
+  <div class="box"><code>python demo.py</code> &nbsp;— ≈1 dk, internetsiz, örnek veriyle (1200 train / 300 val / 1140 test)</div>
+  <ol>
+    <li><b>Veri:</b> stratified örnek, sınıf dengesi</li>
+    <li><b>Gürültü:</b> gerçek oran = 0,400; <b>test etiketleri değişmedi: False</b>; örnek çevrilmiş etiket</li>
+    <li><b>3 strateji</b> koşar; epoch tablosu (gürültülü val F1 / temiz test F1)</li>
+    <li><b>Post-hoc ED ve G</b>: finetune'un G'si frozen'dan büyük</li>
+  </ol>
+  <p class="sub">Tam deney sonuçları (36 koşu) <code>results/</code> altında önceden hesaplı: <code>python -m src.analyze</code> ile tablo/grafikler yeniden üretilir · testler: <code>python -m pytest -q</code></p>
+  <div class="notes"><b>(demo ≈ 3 dk + sorular 5 dk)</b> Yedek: demo çökerse <code>results/summary_agg.csv</code> ve bu slaytlardaki grafikleri göster. Demo kısa örnek veriyle çalıştığı için sayılar tam deneyden farklıdır (G hâlâ finetune &gt; frozen).</div>
+</section>
+
+<script>
+  const s=[...document.querySelectorAll('.slide')]; let i=0;
+  const show=n=>{i=Math.max(0,Math.min(s.length-1,n)); s.forEach((e,k)=>e.classList.toggle('on',k===i)); location.hash=i+1;
+    s.forEach(e=>{ if(!e.querySelector('.foot')){ const f=document.createElement('div'); f.className='foot'; e.appendChild(f);} });
+    s[i].querySelector('.foot').textContent=(i+1)+' / '+s.length;};
+  document.addEventListener('keydown',e=>{
+    if(['ArrowRight','PageDown',' ','Enter'].includes(e.key)) show(i+1);
+    else if(['ArrowLeft','PageUp','Backspace'].includes(e.key)) show(i-1);
+    else if(e.key==='Home') show(0); else if(e.key==='End') show(s.length-1);
+    else if(e.key.toLowerCase()==='n') document.body.classList.toggle('shownotes');
+    else if(e.key.toLowerCase()==='f') document.documentElement.requestFullscreen?.();
+  });
+  document.addEventListener('click',e=>show(e.clientX>innerWidth/2?i+1:i-1));
+  show((parseInt(location.hash.slice(1))||1)-1);
+</script>
+</body>
+</html>

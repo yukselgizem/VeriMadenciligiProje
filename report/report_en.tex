@@ -1,0 +1,288 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage{cite}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\lstset{basicstyle=\ttfamily\scriptsize,breaklines=true,frame=single,columns=fullflexible}
+
+\begin{document}
+
+\title{How Label Noise Changes the Value of Early Stopping:\\Full Fine-Tuning vs.\ Frozen Representations\\in Text Classification}
+
+\author{\IEEEauthorblockN{Author One\IEEEauthorrefmark{1}, Author Two\IEEEauthorrefmark{1}}
+\IEEEauthorblockA{\IEEEauthorrefmark{1}Department of ..., University ...\\
+BLG 607 -- Interim Report\\
+\{email1, email2\}@...}}
+
+\maketitle
+
+\begin{abstract}
+Text datasets almost always contain some wrong labels, and a fine-tuned transformer will start to memorize them if it is trained long enough. That makes the number of training epochs a risky choice. We ask how much early stopping (ES) actually helps as label noise grows, and whether the answer depends on how the pretrained model is used. We compare a fully fine-tuned DistilBERT with a frozen DistilBERT encoder followed by one linear layer, and with a TF-IDF + logistic regression baseline. We measure the ES gain $G$: the clean-test macro-F1 at the epoch with the best noisy-validation F1, minus the clean-test F1 at the last epoch. On a 10k-example subset of AG News, with symmetric noise of 0, 20, 40 and 60\,\% and three seeds, $G$ for fine-tuning rises from $0.005$ to $0.402$, while for the frozen model it rises only from $0.000$ to $0.050$. Without ES, fine-tuning is already worse than the frozen model at 20\,\% noise (final F1 $0.817$ vs.\ $0.886$); with ES it is better at every noise level. This interim report describes the pipeline we built, the first full set of 36 runs, the limits of what they show, and what we plan to do next.
+\end{abstract}
+
+\begin{IEEEkeywords}
+label noise, text classification, early stopping, fine-tuning, DistilBERT, memorization
+\end{IEEEkeywords}
+
+%--------------------------------------------------------------------
+\section{Introduction}
+Labels for text classification come from crowd workers, keyword rules or weak supervision, and some of them are wrong. Deep networks can fit even completely random labels \cite{zhang2017rethinking}, but when the labels are partly correct they tend to pick up the clean, simple patterns first and memorize the wrong examples later \cite{arpit2017closer}. So the stopping point matters: a model stopped early and a model trained to convergence on the same noisy data can behave very differently.
+
+Pretrained transformers are now the usual starting point for text classification, and most people fine-tune all of their weights. A cheaper option is to freeze the encoder and train only a linear classifier on top of its representations. The two options differ a lot in how easily they can memorize. A fine-tuned model can change every parameter, whereas a frozen one can only re-weight fixed features. This is what we want to look at.
+
+\textbf{Research question.} As label noise increases, how do the clean-test performance and the dependence on early stopping differ between a fully fine-tuned transformer and a frozen representation with a linear classifier?
+
+\textbf{Hypothesis.} As the symmetric noise rate increases, the clean-test F1 gain from early stopping ($G$, defined in Section~\ref{sec:method}) grows faster for the fine-tuned transformer than for the frozen+linear model.
+
+\textbf{Contributions.} This is an interim report, and we do not propose a new algorithm. What we contribute so far is (i) a reproducible pipeline that adds controlled noise to the training and validation data and keeps the test set clean; (ii) a complete first experiment of 36 runs, with per-epoch logs, comparing three ways of using the same backbone; and (iii) a concrete measurement of how the benefit of early stopping scales with noise, including a lower bound on how many wrong labels the fine-tuned model has memorized. We also say clearly where these results stop being reliable (Section~\ref{sec:limits}) and how we plan to extend them (Section~\ref{sec:future}).
+
+%--------------------------------------------------------------------
+\section{Related Work}
+Fr\'enay and Verleysen \cite{frenay2014survey} and, more recently, Song et al.\ \cite{song2023survey} survey what label noise does to learning and the methods built to cope with it: robust losses, sample selection and noise-transition modelling. Co-teaching \cite{han2018coteaching} and DivideMix \cite{li2020dividemix} are well-known examples of sample-selection and hybrid methods; both rely on the observation that networks fit clean samples first.
+
+That observation goes back to the memorization literature. Zhang et al.\ \cite{zhang2017rethinking} showed that standard networks can fit random labels, and Arpit et al.\ \cite{arpit2017closer} showed that training on real and on noisy data behaves differently, with simple patterns learned first. Li et al.\ \cite{li2020earlystopping} proved that gradient descent with early stopping is robust to label noise for over-parameterized networks under suitable assumptions. Together these results suggest that the stopping epoch is the first line of defence against noise.
+
+For pretrained language models, BERT-style encoders \cite{devlin2019bert} and their distilled versions \cite{sanh2019distilbert} are normally fine-tuned end to end. Hendrycks et al.\ \cite{hendrycks2019pretraining} reported that pretraining makes models more robust to label noise, and Zhu et al.\ \cite{zhu2022bertnoise} looked at BERT under noisy labels in text classification.
+
+Where does our project fit? Earlier work already tells us that fine-tuned models memorize noise and that early stopping helps. What we add is a number for \emph{how much} it helps, $G$, measured against a frozen-representation model with the same backbone, and tracked as the noise rate changes. Table~\ref{tab:related} summarizes the closest works. The literature we cite is a selective starting point rather than a full survey, and we will extend it for the final report.
+
+\begin{table}[t]
+\centering
+\caption{Closest related work and how this project relates to it.}
+\label{tab:related}
+\footnotesize
+\begin{tabular}{@{}p{1.9cm}p{2.9cm}p{3.5cm}@{}}
+\toprule
+Work & Contribution & Relation to this project \\
+\midrule
+Zhang et al.\ \cite{zhang2017rethinking} & Networks can fit random labels. & Motivates memorization as the failure mode; we measure it on a pretrained transformer. \\
+Arpit et al.\ \cite{arpit2017closer} & Simple patterns are learned before noise. & Supports the expectation that the best epoch is early. \\
+Li et al.\ \cite{li2020earlystopping} & Early stopping is provably robust to label noise (theory). & We measure the practical gain $G$ under varying noise. \\
+Hendrycks et al.\ \cite{hendrycks2019pretraining} & Pretraining improves noise robustness. & We compare using pretrained features frozen vs.\ updated. \\
+Zhu et al.\ \cite{zhu2022bertnoise} & BERT under noisy labels in text classification. & Closest in setting; we add the frozen comparison and $G$. \\
+Han et al.\ \cite{han2018coteaching}, Li et al.\ \cite{li2020dividemix} & Training methods that select or relabel samples. & Not compared yet; planned as an extension. \\
+\textbf{This work} & $G$ as a function of noise for fine-tuning vs.\ frozen+linear. & Quantifies how much early stopping helps and for which model. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%--------------------------------------------------------------------
+\section{Method}\label{sec:method}
+
+\subsection{Data and Preparation}
+We use AG News \cite{zhang2015charcnn} (HF: \texttt{fancyzhx/ag\_news}), a four-class news topic dataset (World, Sports, Business, Sci/Tech). The order of the preparation steps is fixed so that noise can never leak into the data we evaluate on. First, a stratified subsample of 10{,}000 examples is drawn from the official training split and divided, again stratified, into 8{,}000 train and 2{,}000 validation examples. Only then is label noise added, and only to train and validation. The official test set (7{,}600 examples) is never touched and is used only for the clean-test metrics.
+
+For a noise rate $r$ we pick exactly $\mathrm{round}(r\,n)$ examples uniformly without replacement. Each chosen label $y$ is replaced by a label drawn uniformly from the $K-1$ other classes ($K=4$). The noise is seeded, so it can be reproduced exactly, and train and validation use different sub-seeds. Unit tests check the realized noise rate, that a flipped label never keeps its true class and the new labels are spread roughly evenly over the other classes, that the input array is not modified, that the same seed gives the same labels, and that the test labels stay untouched.
+
+\subsection{Models}
+All neural models share one backbone, \texttt{distilbert-base-uncased} \cite{sanh2019distilbert}, with a maximum sequence length of 128.
+
+\textbf{finetune} trains all parameters with AdamW (learning rate $2\times10^{-5}$, batch size 32, 8 epochs, fp16 mixed precision). It has no early stopping and no learning-rate schedule, and it is evaluated and logged after every epoch.
+
+\textbf{frozen\_linear} freezes the encoder. The mask-weighted mean of the token embeddings is computed once and cached, and a single \texttt{torch.nn.Linear} is trained on top with Adam (learning rate $10^{-3}$, batch size 32) for the same 8 epochs, again logged every epoch.
+
+\textbf{baseline\_tfidf} is TF-IDF (unigrams and bigrams, 50k features) with logistic regression. It has no epochs, so we report only its final result and $\Delta$F1.
+
+\subsection{Metrics and the Early-Stopping Gain}
+All F1 scores are macro-averaged. At every epoch of every run we record the noisy-validation F1, the clean-test F1, and the accuracy on the (noisy) training labels. Early stopping is not a separate run. We read it off the log of the same run, by taking the epoch $e^\star$ with the highest \emph{noisy}-validation F1 (the earliest one if there is a tie); in a noisy setting this is the only validation signal a practitioner has. The gain is
+\begin{equation}
+G = \mathrm{F1}^{\mathrm{test}}_{\mathrm{clean}}(e^\star) - \mathrm{F1}^{\mathrm{test}}_{\mathrm{clean}}(e_{\mathrm{last}}),
+\end{equation}
+with $e_{\mathrm{last}}=8$. For all models we also report $\Delta\mathrm{F1}=\mathrm{F1}(r{=}0)-\mathrm{F1}(r)$ on the clean test set, which is the only quantity that makes sense for the baseline, since it has no epochs.
+
+Because the hypothesis is about how \emph{fast} $G$ grows, we test it in two ways: by fitting a straight line to $G$ against the noise rate separately for each seed and model, and by checking, seed by seed, whether the difference in $G$ between the two models has the predicted sign.
+
+\subsection{Why We Made These Choices}\label{sec:rationale}
+\textbf{Split before noise.} If noise were added before subsampling and splitting, or to the test set, the clean-test score would be measured against corrupted labels. Fixing the order keeps the test F1 an honest measure of generalization. We flip an exact number of labels rather than flipping each one independently with probability $r$, so that every run has exactly the nominal noise rate and differences between seeds come from \emph{which} labels are wrong, not from \emph{how many}.
+
+\textbf{Symmetric noise and the 60\,\% limit.} Symmetric noise is the simplest controlled model: every error is equally likely and carries no class structure. Whatever we see is therefore about memorizing wrong labels, and not about systematic confusion between particular classes. With $K=4$ the labels carry no information about the truth at $r=0.75$. At $r=0.6$ the true class (probability $0.4$) is still the most likely single label ($0.2$ for each other class), so learning is hard but possible. Going beyond 60\,\% would test a regime where no method should be expected to work.
+
+\textbf{One backbone, two ways to use it.} Using the same DistilBERT for finetune and frozen\_linear means that the main difference between them is how much of the model can change. DistilBERT is also small enough to run all 36 experiments, including 12 full fine-tunings, on a single 8\,GB GPU in about half an hour. For the frozen model we use mean pooling, a standard way to get a sentence vector from an encoder whose [CLS] vector was not trained with a dedicated sentence-level objective.
+
+\textbf{No stopping rule during training.} We train every run for all 8 epochs so that we can see the whole trajectory, and read ES from the log afterwards. This way $G$ compares two points on one trajectory and adds no extra randomness. We select the epoch on the noisy validation set because that is what someone with only noisy labels could do; a clean-validation variant is planned as an upper bound.
+
+\textbf{Defaults on purpose.} A learning rate of $2\times10^{-5}$, batch size 32 and maximum length 128 are common defaults for BERT-family fine-tuning. We did not tune them, so the results describe a standard configuration. AG News is class-balanced and our subsampling is stratified, so macro-F1 is close to accuracy while still exposing class-wise failures.
+
+\subsection{Experimental Design and Reproducibility}
+Noise rate $r\in\{0,0.2,0.4,0.6\}$, seeds $\{0,1,2\}$ and strategies $\{$finetune, frozen\_linear, baseline\_tfidf$\}$ give $4\times3\times3=36$ runs. The seed controls the noise realization and the model initialization and data order; the 10k subsample and the train/validation split are fixed. Everything ran with Python 3.12, PyTorch 2.11 (CUDA 12.8), Transformers 5.24, Datasets 5.2 and scikit-learn 1.9 on one NVIDIA RTX 2080 SUPER. The code, the epoch logs for every run and the figure scripts are in the project repository. Re-running the same seeds on the same machine reproduced the clean-test F1 of every epoch exactly; other GPUs or library versions may differ slightly in the last digits.
+
+%--------------------------------------------------------------------
+\section{Work Done and Prototype}
+The prototype is a Python pipeline of about 430 lines of source code, with one module per stage (Fig.~\ref{fig:pipeline}): \texttt{data.py} loads and splits, \texttt{noise.py} adds the noise, \texttt{models.py} holds the three strategies and the embedding cache, \texttt{run.py} runs the experiments, and \texttt{analyze.py} computes ES, $G$, tables and figures.
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[node distance=0.4cm, >=Stealth,
+  box/.style={draw, rounded corners=2pt, align=center, font=\scriptsize, minimum height=1.1cm, text width=2.0cm, inner sep=3pt}]
+\node[box] (a) {AG News\\(HF datasets)};
+\node[box, right=of a] (b) {Stratified 10k\\$\rightarrow$ 8k train / 2k val\\(\texttt{data.py})};
+\node[box, right=of b] (c) {Symmetric noise,\\train and val only\\(\texttt{noise.py})};
+\node[box, right=of c] (d) {finetune\\frozen\_linear\\TF-IDF + LR\\(\texttt{models.py})};
+\node[box, right=of d] (e) {Per-epoch logs\\\texttt{results/*.csv}\\(\texttt{run.py})};
+\node[box, right=of e] (f) {Post-hoc ES, $G$,\\tables, figures\\(\texttt{analyze.py})};
+\foreach \s/\t in {a/b,b/c,c/d,d/e,e/f} \draw[->] (\s) -- (\t);
+\end{tikzpicture}
+\caption{The prototype pipeline. The official test set (7{,}600 examples) skips the noise step and is only used to compute the clean-test F1.}
+\label{fig:pipeline}
+\end{figure*}
+
+A few properties matter for the project. Each finished run (seed, noise rate, strategy) is appended to \texttt{results/*.csv} and skipped on restart, so an interrupted experiment resumes where it stopped; we needed this in practice (Section~\ref{sec:issues}). The flags \texttt{--max\_samples} and \texttt{--epochs} allow quick CPU experiments. Fourteen unit tests run on CPU with synthetic data and cover noise injection, the stratified split, the post-hoc ES/$G$ logic (including ties) and the two non-transformer models. Typical usage and the log format are shown below.
+\begin{lstlisting}
+python -m src.run --max_samples 600 --epochs 2   # quick CPU test
+python -m src.run                                # full experiment
+python -m src.analyze                            # tables + figures
+\end{lstlisting}
+\begin{lstlisting}
+seed,noise_type,noise_rate,strategy,epoch,noisy_val_f1,clean_test_f1,noisy_train_acc
+0,symmetric,0.4,finetune,1,0.555,0.893,0.525
+0,symmetric,0.4,finetune,8,0.375,0.558,0.920
+\end{lstlisting}
+One fine-tuning run (8 epochs on 8k examples) takes about 163\,s; the frozen and TF-IDF runs take a few seconds each once the embeddings are cached.
+
+%--------------------------------------------------------------------
+\section{First Results and Evaluation}\label{sec:results}
+All numbers are means over three seeds on the full 7{,}600-example clean test set; standard deviations ($n=3$) are in parentheses. Table~\ref{tab:main} gives the overall picture, Fig.~\ref{fig:G} shows $G$ against the noise rate, and Fig.~\ref{fig:curves} shows the clean-test F1 epoch by epoch.
+
+\begin{table*}[t]
+\centering
+\caption{Clean-test macro-F1 (mean over 3 seeds, std in parentheses). ``Last'' = epoch 8; ``ES'' = epoch with the best noisy-validation F1; $G$ = ES $-$ Last. $\Delta$F1 = drop of ``Last'' relative to $r=0$. Train acc.\ = final accuracy on the noisy training labels (measured during the last epoch for finetune, after it for frozen\_linear).}
+\label{tab:main}
+\begin{tabular}{@{}llccccc@{}}
+\toprule
+Noise & Model & F1 Last & F1 ES & $G$ & $\Delta$F1 & Train acc. \\
+\midrule
+0\,\%  & finetune      & 0.908 (.008) & 0.913 (.002) & 0.005 (.008) & 0.000 & 0.994 \\
+      & frozen\_linear & 0.894 (.001) & 0.894 (.000) & 0.000 (.000) & 0.000 & 0.908 \\
+      & tfidf         & 0.878 (.000) & --- & --- & 0.000 & 0.969 \\
+\midrule
+20\,\% & finetune      & 0.817 (.004) & 0.901 (.005) & 0.085 (.001) & 0.091 & 0.931 \\
+      & frozen\_linear & 0.886 (.004) & 0.892 (.002) & 0.006 (.004) & 0.008 & 0.729 \\
+      & tfidf         & 0.866 (.004) & --- & --- & 0.012 & 0.841 \\
+\midrule
+40\,\% & finetune      & 0.604 (.040) & 0.894 (.002) & 0.290 (.040) & 0.304 & 0.923 \\
+      & frozen\_linear & 0.863 (.012) & 0.880 (.003) & 0.018 (.010) & 0.032 & 0.551 \\
+      & tfidf         & 0.819 (.006) & --- & --- & 0.059 & 0.808 \\
+\midrule
+60\,\% & finetune      & 0.447 (.027) & 0.849 (.016) & 0.402 (.042) & 0.461 & 0.940 \\
+      & frozen\_linear & 0.766 (.042) & 0.816 (.018) & 0.050 (.036) & 0.128 & 0.389 \\
+      & tfidf         & 0.611 (.005) & --- & --- & 0.267 & 0.911 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\columnwidth]{figs/G_vs_noise.pdf}
+\caption{ES gain $G$ versus noise rate (mean $\pm$ std over 3 seeds).}
+\label{fig:G}
+\end{figure}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.4\textwidth]{figs/curves_finetune.pdf}\hspace{1.5cm}
+\includegraphics[width=0.4\textwidth]{figs/curves_frozen_linear.pdf}
+\caption{Clean-test F1 per epoch (mean over 3 seeds) for different noise rates. Left: finetune; right: frozen\_linear.}
+\label{fig:curves}
+\end{figure*}
+
+\subsection{What We Found}
+\textbf{Early stopping matters far more for fine-tuning.} For finetune, $G$ goes from $0.005$ at 0\,\% noise to $0.085$, $0.290$ and $0.402$ at 20, 40 and 60\,\%. For frozen\_linear it goes from $0.000$ to $0.006$, $0.018$ and $0.050$. That is the ordering the hypothesis predicted. Table~\ref{tab:seeds} shows that this is not an artifact of averaging. In every one of the three seeds, the $G$ of the fine-tuned model is larger than that of the frozen model at 20, 40 and 60\,\% noise, by $0.07$ to $0.38$. A straight line fitted to $G$ against noise has a slope of about $0.070$ per 10 percentage points for finetune (between $0.061$ and $0.076$ across seeds) and about $0.008$ for frozen\_linear (between $0.003$ and $0.015$). Every finetune slope is larger than every frozen slope. At 0\,\% noise the two models are indistinguishable ($G\approx0$), as expected. At 60\,\% the frozen model's seeds disagree a lot ($G$ from $0.016$ to $0.088$), so the size of its gain is uncertain.
+
+\begin{table}[t]
+\centering
+\caption{Per-seed check of the hypothesis. $\Delta G=G_{\mathrm{finetune}}-G_{\mathrm{frozen}}$ at each noise level; slope = change of $G$ per 10 percentage points of noise (least-squares fit over 0, 20, 40, 60\,\%).}
+\label{tab:seeds}
+\footnotesize
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+ & \multicolumn{3}{c}{$\Delta G$ at noise} & \multicolumn{2}{c}{Slope of $G$} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-6}
+Seed & 20\,\% & 40\,\% & 60\,\% & finetune & frozen \\
+\midrule
+0 & 0.085 & 0.308 & 0.340 & 0.0761 & 0.0145 \\
+1 & 0.074 & 0.257 & 0.338 & 0.0606 & 0.0027 \\
+2 & 0.079 & 0.253 & 0.378 & 0.0726 & 0.0068 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Without early stopping, fine-tuning is the most fragile model.} At 0\,\% noise it is the best of the three (0.908, against 0.894 and 0.878). At 20\,\% noise, though, it already falls below frozen\_linear (0.817 vs.\ 0.886) and TF-IDF (0.866), and at 60\,\% it ends at 0.447, below even TF-IDF (0.611).
+
+\textbf{With early stopping, it is the best model again.} Fine-tuning with ES reaches 0.901, 0.894 and 0.849 at 20, 40 and 60\,\%, above frozen\_linear with ES (0.892, 0.880, 0.816) and far above TF-IDF. The frozen model looks more robust in this experiment only if we compare the last epoch of both; once the stopping epoch is chosen, that advantage is gone.
+
+\textbf{The fine-tuned model memorizes the wrong labels.} The best epoch of finetune moves from 3.3 on average at 0\,\% noise to $1.7$, $1.3$ and $1.3$ at 20, 40 and 60\,\%, so the best epoch is almost always the first or the second. After that, clean-test F1 falls while the accuracy on the noisy training labels keeps rising. For seed 0 at 40\,\% noise, test F1 drops from 0.893 (epoch 1) to 0.558 (epoch 8) while the noisy-training accuracy climbs from 0.525 to 0.920. We can turn this into a bound. If a model agrees with a fraction $a$ of the noisy training labels, then it can agree with at most $1-r$ of the unflipped examples, so it must agree with at least a fraction $(a-(1-r))/r$ of the \emph{flipped} ones. With the final-epoch accuracies in Table~\ref{tab:main}, fine-tuning has fit at least 66\,\%, 81\,\% and 90\,\% of the wrong labels at 20, 40 and 60\,\% noise. For frozen\_linear the accuracy is below $1-r$ at every noise level, so the bound is zero: nothing here shows that it memorizes anything. These numbers use the accuracy measured while training, so they are only indicative; the direct per-example measurement is the first item on our plan (Section~\ref{sec:future}).
+
+\textbf{The baseline.} TF-IDF + logistic regression is the weakest model at low noise, and its $\Delta$F1 grows quickly ($0.012$, $0.059$, $0.267$). Even so, at 20--40\,\% noise it is more stable than fine-tuning without ES.
+
+\subsection{How Far These Results Can Be Trusted}\label{sec:limits}
+Several things limit what we can claim, and we list them so that nobody reads more into the tables than is there.
+
+\emph{Variability and scope.} Three seeds give only a rough idea of the spread, and the standard deviations use $n=3$. The 10k subsample and the train/validation split are fixed; the seeds change the noise and the initialization only. We use one dataset (four classes, fairly easy), one backbone and one noise type, so we make no claim about other settings.
+
+\emph{The two models differ in more than capacity.} finetune uses AdamW with a small learning rate and fp16; frozen\_linear uses Adam with a larger learning rate. We did not tune either. The frozen model at 0\,\% noise is close to a plateau after epoch 5 (clean-test F1 $0.896$ at epoch 5--6, $0.894$ at epoch 8), so under-training is unlikely to explain its small $G$, but a learning-rate sweep is needed before we can attribute the difference to capacity alone.
+
+\emph{$G$ depends on the training budget.} After 8 epochs a fine-tuned model has had plenty of time to memorize. A smaller learning rate, a schedule or fewer epochs would change the numbers, although probably not the direction of the effect.
+
+\emph{Model selection on noisy data.} ES uses the noisy validation set. We later re-ran both neural models with the same seeds and also selected the epoch on the \emph{clean} validation labels: for finetune the resulting $G$ is practically identical ($0.085$, $0.289$, $0.402$ versus $0.085$, $0.290$, $0.402$) and for frozen\_linear it differs by at most $0.010$. So the noisy validation set is not what limits ES; the drop of ES-F1 at high noise comes from the model itself learning less from noisy labels.
+
+\emph{Train accuracy is not measured identically.} For finetune it is accumulated during the last epoch, and for frozen\_linear it is computed after the epoch, so the two columns should not be compared directly.
+
+%--------------------------------------------------------------------
+\section{Issues Encountered and Future Work}\label{sec:future}
+\subsection{Issues Encountered}\label{sec:issues}
+The power supply of the computer failed in the middle of the experiment. Since a run is written to the CSV only when it finishes, no partial run was stored. We checked the CSV and the embedding cache, restarted, and the runner skipped the finished runs and carried on; all 36 runs completed. A second, smaller issue is that $G$ is undefined for TF-IDF because it has no epochs, so for it we report only $\Delta$F1.
+
+\subsection{Planned Work}
+The main thing we want to add is a direct look at memorization. We will track the training accuracy on correctly and wrongly labelled examples separately for every epoch. If fine-tuning really learns the clean examples first and the flipped ones later, we will see it, and the memorization story stops being a reading of the curves and becomes a measurement.
+
+Second, we will test whether the hypothesis survives asymmetric, class-dependent noise. Real annotation errors tend to cluster between semantically close classes, for example Business and Sci/Tech, and symmetric noise misses that. Third, we will repeat the experiment on a second, harder dataset with more classes, to make sure that our findings are not a by-product of AG News being easy.
+
+Fourth, we will make the statistics more solid: more seeds (5 to 10), a finer noise grid (for example 10, 30 and 50\,\%), different train/validation splits, and a proper test or bootstrap confidence interval for the difference in $G$. Fifth, we will add the clean-validation upper bound for ES and check how sensitive the results are to the learning rate and the number of epochs, which also addresses the optimizer difference above. If time allows, we will compare ES with a noise-robust training method such as label smoothing or sample selection \cite{han2018coteaching}.
+
+Table~\ref{tab:plan} lists what each item should deliver. We ordered them by value and cost: items 1 and 5 reuse the existing runner and need only extra logging or a different selection rule, while items 2 and 3 need new data code and new experiments. The final report will also contain the cleaned code, a README with the steps to reproduce everything, and the full results.
+
+\begin{table}[t]
+\centering
+\caption{Planned work, expected outputs and dependencies.}
+\label{tab:plan}
+\footnotesize
+\begin{tabular}{@{}p{1.7cm}p{3.2cm}p{2.3cm}@{}}
+\toprule
+Item & Expected output & Depends on \\
+\midrule
+1. Mechanism & Per-epoch accuracy on clean vs.\ flipped training examples; a figure per noise rate. & Extra logging in the finetune loop. \\
+2. Asymmetric noise & $G$ vs.\ noise for a class-dependent flip matrix, in the format of Section~\ref{sec:results}. & New noise function and tests. \\
+3. Second dataset & Same table and figures on a harder dataset. & Loader; GPU time. \\
+4. Statistics & 5--10 seeds, finer noise grid, confidence intervals for the $G$ gap. & GPU time (about 3 min per fine-tuning run). \\
+5. Clean-val bound & ES gain with clean selection vs.\ noisy selection; learning-rate sweep. & Clean validation labels (already available). \\
+6. Robust methods & Comparison with at least one noise-robust method. & Only if time permits. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%--------------------------------------------------------------------
+\section{Conclusion}
+We built a reproducible pipeline for studying label noise and early stopping and ran a first full experiment of 36 runs. In this setting, early stopping helps a fully fine-tuned DistilBERT far more, and increasingly more as noise grows, than it helps a frozen encoder with a linear classifier ($G=0.402$ against $0.050$ at 60\,\%), and this holds in each of the three seeds. At the same time, fine-tuning with early stopping is the best model at every noise level, so the apparent robustness of the frozen model comes from comparing at the last epoch. The results are preliminary: three seeds, one dataset, one noise type and untuned optimizers. The planned work targets exactly these limits.
+
+\begin{thebibliography}{99}
+\bibitem{zhang2017rethinking} C.~Zhang, S.~Bengio, M.~Hardt, B.~Recht, and O.~Vinyals, ``Understanding deep learning requires rethinking generalization,'' in \emph{Proc. ICLR}, 2017.
+\bibitem{arpit2017closer} D.~Arpit \emph{et al.}, ``A closer look at memorization in deep networks,'' in \emph{Proc. ICML}, 2017.
+\bibitem{frenay2014survey} B.~Fr\'enay and M.~Verleysen, ``Classification in the presence of label noise: A survey,'' \emph{IEEE Trans. Neural Netw. Learn. Syst.}, vol.~25, no.~5, 2014.
+\bibitem{song2023survey} H.~Song, M.~Kim, D.~Park, Y.~Shin, and J.-G.~Lee, ``Learning from noisy labels with deep neural networks: A survey,'' \emph{IEEE Trans. Neural Netw. Learn. Syst.}, 2023.
+\bibitem{li2020earlystopping} M.~Li, M.~Soltanolkotabi, and S.~Oymak, ``Gradient descent with early stopping is provably robust to label noise for overparameterized neural networks,'' in \emph{Proc. AISTATS}, 2020.
+\bibitem{han2018coteaching} B.~Han \emph{et al.}, ``Co-teaching: Robust training of deep neural networks with extremely noisy labels,'' in \emph{Proc. NeurIPS}, 2018.
+\bibitem{li2020dividemix} J.~Li, R.~Socher, and S.~C.~H. Hoi, ``DivideMix: Learning with noisy labels as semi-supervised learning,'' in \emph{Proc. ICLR}, 2020.
+\bibitem{hendrycks2019pretraining} D.~Hendrycks, K.~Lee, and M.~Mazeika, ``Using pre-training can improve model robustness and uncertainty,'' in \emph{Proc. ICML}, 2019.
+\bibitem{zhu2022bertnoise} D.~Zhu, M.~A. Hedderich, F.~Zhai, D.~I. Adelani, and D.~Klakow, ``Is BERT robust to label noise? A study on learning with noisy labels in text classification,'' in \emph{Proc. Insights from Negative Results in NLP Workshop}, 2022.
+\bibitem{devlin2019bert} J.~Devlin, M.-W. Chang, K.~Lee, and K.~Toutanova, ``BERT: Pre-training of deep bidirectional transformers for language understanding,'' in \emph{Proc. NAACL-HLT}, 2019.
+\bibitem{sanh2019distilbert} V.~Sanh, L.~Debut, J.~Chaumond, and T.~Wolf, ``DistilBERT, a distilled version of BERT: smaller, faster, cheaper and lighter,'' arXiv:1910.01108, 2019.
+\bibitem{zhang2015charcnn} X.~Zhang, J.~Zhao, and Y.~LeCun, ``Character-level convolutional networks for text classification,'' in \emph{Proc. NeurIPS}, 2015.
+\end{thebibliography}
+
+\end{document}
