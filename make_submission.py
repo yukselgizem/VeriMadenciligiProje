@@ -11,7 +11,8 @@ import zipfile
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(ROOT, "dist", "VeriMadenciligi_Proje.zip")
-INCLUDE = ["src", "tests", "demo_data", "results", "report", "presentation"]
+INCLUDE = ["src", "tests", "demo_data", "results", "report", "presentation",
+           "demo_out_finetune"]  # önceden koşulmuş tam demo (ince ayar dahil, CPU'da ~44 dk)
 FILES = ["demo.py", "make_submission.py", "README.md", "DETAYLI_REHBER.md", "requirements.txt",
          "CLAUDE.md", ".gitignore"]
 SKIP_DIRS = {"__pycache__", ".pytest_cache", ".cache", ".cache_smoke", "results_smoke",
