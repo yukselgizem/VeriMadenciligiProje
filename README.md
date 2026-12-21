@@ -68,4 +68,4 @@ küçük farklar olabilir.
 
 Tek veri kümesi (AG News), tek gövde (DistilBERT), yalnızca simetrik gürültü, 3 seed, ayarlanmamış
 hiperparametreler; finetune (AdamW 2e-5, fp16) ve frozen_linear (Adam 1e-3) farklı optimizer
-ayarları kullanır. Ayrıntı: `report/` ve `DETAYLI_REHBER.md`.
+ayarları kullanır. Ayrıntı: `report/`.
