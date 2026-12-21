@@ -1,288 +1,354 @@
 <!doctype html>
-<html lang="tr">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Gürültülü Etiketler ve Erken Durdurma — BLG 607 Proje Sunumu</title>
-<style>
-  :root { --bg:#fff; --fg:#1c2430; --mut:#5b6675; --acc:#1f5fbf; --acc2:#d9631e; --line:#dfe4ea; }
-  * { box-sizing:border-box; }
-  html,body { margin:0; height:100%; background:#10151c; font-family:"Segoe UI",system-ui,sans-serif; }
-  .slide { display:none; position:absolute; inset:0; margin:auto; width:min(100vw, 177.78vh); height:min(100vh, 56.25vw);
-           background:var(--bg); color:var(--fg); padding:4.2vmin 6vmin; overflow:hidden; font-size:min(2.1vw,3.7vh); line-height:1.35; }
-  .slide.on { display:flex; flex-direction:column; }
-  h1 { font-size:2.1em; margin:.2em 0 .1em; line-height:1.15; }
-  h2 { font-size:1.45em; margin:0 0 .5em; padding-bottom:.25em; border-bottom:3px solid var(--acc); }
-  .sub { color:var(--mut); }
-  ul { margin:.2em 0; padding-left:1.1em; } li { margin:.28em 0; }
-  .cols { display:flex; gap:3vmin; flex:1; min-height:0; align-items:center; }
-  .cols > div { flex:1; min-width:0; }
-  img { max-width:100%; max-height:100%; object-fit:contain; }
-  .fig { display:flex; justify-content:center; align-items:center; min-height:0; }
-  table { border-collapse:collapse; width:100%; font-size:.85em; }
-  th,td { padding:.28em .5em; border-bottom:1px solid var(--line); text-align:center; }
-  th { background:#f2f5f9; } td:first-child,th:first-child { text-align:left; }
-  .hl { color:var(--acc2); font-weight:700; } .b { color:var(--acc); font-weight:700; }
-  .box { background:#f2f5f9; border-left:5px solid var(--acc); padding:.5em .8em; margin:.5em 0; border-radius:4px; }
-  .warn { border-left-color:var(--acc2); }
-  code { background:#eef1f5; padding:.05em .35em; border-radius:3px; font-size:.9em; }
-  .foot { position:absolute; right:3vmin; bottom:1.6vmin; color:var(--mut); font-size:.6em; }
-  .notes { display:none; position:absolute; left:0; right:0; bottom:0; background:rgba(16,21,28,.94); color:#eaf0f7;
-           padding:1.2vmin 3vmin; font-size:.62em; line-height:1.35; max-height:38%; overflow:auto; }
-  body.shownotes .slide.on .notes { display:block; }
-  .big { font-size:1.25em; }
-  @media print { .slide { display:flex !important; position:relative; page-break-after:always; } .notes{display:none !important} }
-</style>
-</head>
-<body>
-
-<section class="slide">
-  <div style="margin:auto 0">
-    <h1>Gürültülü etiketler, erken durdurma<br>ve ince ayar</h1>
-    <p class="big sub">Etiket gürültüsü arttıkça tam ince ayar ile dondurulmuş temsil + doğrusal sınıflandırıcı nasıl ayrışır?</p>
-    <p class="sub">BLG 607 — Veri Madenciliği Proje Sunumu<br>Yazar adları · Aralık 2026</p>
-  </div>
-  <div class="notes"><b>(0:30)</b> Kendimi tanıt. Tek cümle: "Yanlış etiketli veride transformerı kaç epoch eğitmemiz gerektiğini ve bunun modeli nasıl kullandığımıza bağlı olup olmadığını inceledim." Sunum akışı: problem → soru/hipotez → yöntem → sonuçlar → mekanizma → sınırlılıklar → demo.</div>
-</section>
-
-<section class="slide">
-  <h2>1 · Problem ve önem</h2>
-  <ul>
-    <li>Gerçek metin etiketleri (kitle kaynak, kural, zayıf denetim) <b>hatalıdır</b>.</li>
-    <li>Derin ağlar rastgele etiketleri bile öğrenebilir (Zhang vd. 2017); ama önce temiz/basit örüntüleri, <b>yanlış örnekleri sonra ezberler</b> (Arpit vd. 2017).</li>
-    <li>Sonuç: <b>kaç epoch eğitildiği</b> kritik. Çoğu zaman temiz doğrulama kümesi de yok.</li>
-    <li>Önceden eğitilmiş transformerlar iki biçimde kullanılır: <b>tam ince ayar</b> (tüm parametreler) veya <b>dondurulmuş gövde + doğrusal katman</b>. Ezberleme kapasiteleri çok farklı.</li>
-  </ul>
-  <div class="box">Soru: Erken durdurma (ED) ne kadar işe yarıyor — ve bu, modeli nasıl kullandığımıza bağlı mı?</div>
-  <div class="notes"><b>(1:30)</b> Pratik motivasyon: ED'yi bedava bir hile sanıyoruz; değerini gürültü oranına göre sayıya dökmek istedim. Yeni algoritma önermiyorum; var olan bir fikri iki kullanım biçimi için nicelleştiriyorum.</div>
-</section>
-
-<section class="slide">
-  <h2>2 · Araştırma sorusu ve hipotez</h2>
-  <div class="box"><b>AS.</b> Etiket gürültüsü arttıkça, tam ince ayarlı transformer ile dondurulmuş temsil + doğrusal sınıflandırıcının temiz test başarısı ve erken durdurmaya bağımlılığı nasıl farklılaşır?</div>
-  <div class="box"><b>Hipotez.</b> Simetrik gürültü oranı arttıkça ED'nin sağladığı temiz test F1 kazancı <b>G</b>, ince ayarda dondurulmuş+doğrusal modele göre <b>daha hızlı artar</b>.</div>
-  <p class="big"><span class="b">G</span> = F1<sub>test, temiz</sub>(gürültülü val'da en iyi epoch) − F1<sub>test, temiz</sub>(son epoch)</p>
-  <ul><li>Proje süresince AS ve hipotez <b>değişmedi</b>; sonradan yalnızca ek ölçümler eklendi (ezberleme, temiz-val ED).</li></ul>
-  <div class="notes"><b>(1:00)</b> G'yi açıkla: aynı koşunun iki noktasını karşılaştırır → ek rastgelelik yok. ED ayrı koşu değil, epoch loglarından post-hoc. Gürültülü val kullanıyoruz çünkü pratikte elimizdeki tek sinyal bu.</div>
-</section>
-
-<section class="slide">
-  <h2>3 · Veri ve hazırlık (sıra önemli)</h2>
-  <div class="cols">
-    <div>
-      <ul>
-        <li><b>AG News</b> (4 sınıf: World, Sports, Business, Sci/Tech)</li>
-        <li>Eğitimden <b>stratified 10k</b> → <b>8k train / 2k val</b></li>
-        <li>Test = <b>resmi test (7600)</b>, <span class="hl">asla gürültülenmez</span></li>
-        <li><b>Önce böl, sonra gürültü</b> (yalnızca train+val)</li>
-        <li>Simetrik gürültü: tam <code>round(r·n)</code> etiket, doğru sınıf dışındaki 3 sınıftan <b>eşit olasılıkla</b> birine çevrilir; seed'e bağlı</li>
-      </ul>
-    </div>
-    <div>
-      <table>
-        <tr><th>Adım</th><th>Gürültü?</th></tr>
-        <tr><td>1. Stratified 10k alt örnek</td><td>—</td></tr>
-        <tr><td>2. 8k train / 2k val bölme</td><td>—</td></tr>
-        <tr><td>3. Gürültü ekleme</td><td class="b">train, val</td></tr>
-        <tr><td>Resmi test (7600)</td><td class="hl">hayır</td></tr>
-      </table>
-      <p class="sub" style="font-size:.8em">Birim testleri: gerçek oran, çevrilen etiket asla doğru sınıfta kalmaz, girdi değişmez, seed tekrarlanabilir, test dokunulmamış.</p>
-    </div>
-  </div>
-  <div class="notes"><b>(1:30)</b> Neden tam sayıda çevirme: her koşuda gerçek oran = nominal oran; seed farkı "kaçı" değil "hangileri" yanlış olduğundan gelir. Neden %60 sınır: K=4'te %75'te etiketler tamamen bağımsız; %60'ta doğru sınıf (0,4) hâlâ en olası tek etiket.</div>
-</section>
-
-<section class="slide">
-  <h2>4 · Yöntemler ve gerekçeleri</h2>
-  <table>
-    <tr><th>Strateji</th><th>Ne yapar</th><th>Neden</th></tr>
-    <tr><td><b>finetune</b></td><td>Tüm DistilBERT eğitilir · AdamW 2e-5 · batch 32 · 8 epoch · fp16 · <b>ED yok</b>, her epoch loglanır</td><td>Maksimum ezberleme kapasitesi; tüm yörüngeyi gözlemek</td></tr>
-    <tr><td><b>frozen_linear</b></td><td>Gövde dondurulur; mean-pooled embedding bir kez hesaplanıp önbelleğe alınır; tek <code>Linear</code> · Adam · 8 epoch</td><td>Aynı gövde, kısıtlı kapasite → farkın kaynağı "ne kadarı değişebilir"</td></tr>
-    <tr><td><b>baseline_tfidf</b></td><td>TF-IDF (1–2-gram) + Lojistik Regresyon; epoch yok, ΔF1 raporlanır</td><td>Transformer olmayan referans</td></tr>
-  </table>
-  <ul>
-    <li>Tüm sinirsel modeller aynı gövde: <code>distilbert-base-uncased</code>, max_len 128. Hiperparametreler <b>bilerek ayarlanmadı</b> (standart varsayılanlar).</li>
-    <li>Metrik: <b>makro-F1</b> (sınıflar dengeli; sınıf bazında hatayı da gösterir).</li>
-  </ul>
-  <div class="notes"><b>(1:30)</b> Mean pooling: DistilBERT'te [CLS] ayrı cümle hedefiyle eğitilmedi. DistilBERT seçimi: 36 deneyi tek 8 GB GPU'da ~35 dk'da koşturabilmek. Dürüst not: iki model farklı optimizer/öğrenme oranı kullanıyor (AdamW 2e-5 vs Adam 1e-3) — sınırlılıklarda var.</div>
-</section>
-
-<section class="slide">
-  <h2>5 · Deneysel düzenek</h2>
-  <div class="cols">
-    <div>
-      <ul>
-        <li>Gürültü: <b>%0 / 20 / 40 / 60</b></li>
-        <li>Seed: <b>0, 1, 2</b> (gürültü, başlangıç, veri sırası)</li>
-        <li>Strateji: 3 → toplam <b>4 × 3 × 3 = 36 koşu</b></li>
-        <li>Her epoch: gürültülü val F1, <b>temiz test F1</b>, gürültülü train doğruluğu</li>
-        <li>ED = gürültülü val F1'i en yüksek epoch (post-hoc, eşitlikte en erken)</li>
-        <li>Biten koşu atlanır → kaldığı yerden devam (elektrik kesintisinde denendi)</li>
-      </ul>
-    </div>
-    <div>
-      <div class="box">Hipotezi iki yolla sınıyoruz:<br>① her seed için G'ye gürültüye karşı <b>doğru uydur</b> (eğim)<br>② her seed'de <b>ΔG = G<sub>ft</sub> − G<sub>frozen</sub></b> işareti</div>
-      <p class="sub">Donanım: RTX 2080 SUPER · bir ince ayar koşusu ≈ 163 sn · tüm deney ≈ 35 dk</p>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Gürültülü Etiketler, Erken Durdurma ve İnce Ayar — BLG 607 Proje Sunumu</title><style>
+:root{--ink:#191919;--ink2:#666;--line:#e3e8ef;--card:#f6f8fb;--ft:#257de0;--fz:#f47230;--tf:#00b894;--navy:#0f1b2d}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#0b111a;overflow:hidden;font-family:"Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif}
+#stage{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0}
+.slide{display:none;position:absolute;inset:0;background:#fff;color:var(--ink);font-size:20px;line-height:1.4;overflow:hidden}
+.slide.on{display:block}
+header{position:absolute;left:64px;right:64px;top:34px}
+.kicker{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--ink2)}
+.kicker i{display:inline-block;width:26px;height:4px;border-radius:2px;background:var(--ft)}
+h2{font-size:32px;line-height:1.17;margin:8px 0 0;font-weight:750;letter-spacing:-.01em;max-width:1140px}
+.body{position:absolute;left:64px;right:64px;top:142px;bottom:50px}
+.slide.vc .body{display:flex;flex-direction:column;justify-content:center}
+.slide.vc .body>.cols2{width:100%}
+.foot{position:absolute;left:64px;right:64px;bottom:16px;display:flex;justify-content:space-between;font-size:12px;color:#8a93a0}
+.prog{position:absolute;left:0;bottom:0;height:4px;background:var(--ft)}
+.notes{display:none;position:absolute;left:0;right:0;bottom:0;background:rgba(15,27,45,.97);color:#eaf0f7;padding:14px 64px 22px;font-size:17px;line-height:1.45;max-height:46%;overflow:auto;z-index:5}
+body.shownotes .slide.on .notes{display:block}
+ul{margin:.2em 0;padding-left:1.15em}li{margin:.32em 0}
+ul.big{font-size:20px}ul.big li{margin:.4em 0}
+ul.small{font-size:18px;margin-top:14px}ul.tight li{margin:.18em 0}
+.mut{color:var(--ink2);font-size:16px;margin:.3em 0}.mut.sm{font-size:14px;margin-left:auto}
+code{background:#eef1f5;padding:.05em .38em;border-radius:4px;font-size:.88em;font-family:Consolas,"Cascadia Mono",monospace}
+.cols2{display:flex;gap:30px}.cols2>div{flex:1;min-width:0}
+.three{display:flex;gap:18px}.three>div{flex:1}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 18px}
+.card h4{margin:0 0 6px;font-size:15px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink2)}
+.card p{margin:0}.three .card p{font-size:21px;line-height:1.38}.three .card{padding:18px 22px}
+.callout{background:#eef4fd;border-left:5px solid var(--ft);border-radius:8px;padding:10px 16px;font-size:18px}
+.callout.warn{background:#fff3ec;border-left-color:var(--fz)}
+.figbox{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 14px 6px}
+.figbox.wide{padding:12px 6px 4px;text-align:center}
+.figbox svg{max-width:100%;height:auto;display:block;margin:0 auto}
+.fig-t{font-weight:700;font-size:16px;color:var(--ink);margin:2px 0 4px}.fig-c{font-size:15px;color:var(--ink2);margin:2px 0 4px}
+.keys{display:flex;gap:18px;align-items:center;flex-wrap:wrap;font-size:16px;margin:4px 2px}.keys.top{margin:0 0 6px}
+.key{display:inline-flex;align-items:center;gap:8px;font-weight:600}.key i{display:inline-block;width:22px;height:5px;border-radius:3px}
+.key i.dash{height:0;border-top:2px dashed #666;border-radius:0;background:none}
+.keys.dark{color:#efefef}
+table.t{border-collapse:collapse;width:100%;font-size:17px}
+.t th,.t td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:center;vertical-align:top}
+.t th{background:#f2f5f9;font-size:15px;color:#333}.t td:first-child,.t th:first-child{text-align:left}
+.t td.b{color:var(--ft);font-weight:800}
+table.lit td{text-align:left;font-size:16px;line-height:1.3}table.lit th{text-align:left}
+table.score td{text-align:left;font-size:19px;padding:11px 10px}table.score th{text-align:left}
+table.sm{font-size:16px}
+.ok,.diff,.next{display:inline-block;font-size:13px;font-weight:700;padding:2px 9px;border-radius:999px;border:1.5px solid}
+.ok{border-color:#006c10;color:#006c10}.diff{border-color:#b25a00;color:#8a4500}.next{border-color:#1757ac;color:#1757ac}
+.tiles{display:flex;gap:14px;margin-bottom:22px}.tiles.two{margin:14px 0}
+.tile{flex:1;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.tv{font-size:34px;font-weight:800;line-height:1.1;letter-spacing:-.02em;white-space:nowrap}.tv small{font-size:.55em;font-weight:600;color:var(--ink2)}
+.tl{font-size:16px;font-weight:700;margin-top:6px}.ts{font-size:14px;color:var(--ink2);margin-top:2px}
+.tile.sm .tv{font-size:30px}
+.big3 .n{width:34px;height:34px;border-radius:50%;background:var(--ft);color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;margin-bottom:8px}
+.big3 p{font-size:19px}
+.formula{margin:14px 0 6px;padding:12px 16px;background:#fff;border:1.5px solid var(--ink);border-radius:10px;font-size:22px;font-weight:700;text-align:center}
+.ex{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 16px;margin-bottom:14px}
+.ex-h{font-size:14px;font-weight:700;color:var(--ink2);text-transform:uppercase;letter-spacing:.05em}.ex-h span{text-transform:none;font-weight:400;letter-spacing:0}
+.ex-t{font-size:20px;font-style:italic;margin:8px 0 10px}
+.pill{display:inline-block;padding:3px 12px;border-radius:999px;background:#eef4fd;font-size:15px;font-weight:700}.pill.bad{background:#fde7de}.arrow{margin:0 10px;color:var(--ink2);font-weight:800}
+.flow{display:flex;align-items:stretch;gap:8px;margin-bottom:10px}
+.fb{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;flex:1;text-align:center;font-size:17px;line-height:1.25}
+.fb span{display:block;font-size:14px;color:var(--ink2);margin-top:3px;font-weight:400}.fb.hot{border-color:var(--fz);background:#fff3ec}
+.fb.test{flex:none;border:1.5px dashed #999;background:#fff;text-align:left;padding:8px 14px}.fb.test span{display:inline;margin-left:10px}
+.fa{align-self:center;font-weight:800;color:var(--ink2);font-size:20px}
+.mat{display:grid;grid-template-columns:96px repeat(4,1fr);gap:3px;font-size:16px;max-width:520px}
+.mh{font-weight:700;font-size:14px;color:var(--ink2);display:flex;align-items:center;justify-content:center;padding:3px 0}.mh.rl{justify-content:flex-end;padding-right:8px}
+.mc{display:flex;align-items:center;justify-content:center;border-radius:6px;padding:9px 0;font-weight:700}
+.mc.dg{background:#1b64be;color:#fff}.mc.of{background:#cce3fd;color:#0e3d7e}
+.cards3{display:flex;gap:16px}.mcard{flex:1;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 16px}
+.mcard h4{margin:0 0 4px;font-size:20px;display:flex;align-items:center;gap:10px}.mcard h4 i{width:22px;height:6px;border-radius:3px;display:inline-block}
+.mcard svg{max-width:100%;height:auto}.mcard p{margin:6px 0;font-size:16px;line-height:1.3}.mcard p.why{color:var(--ink2)}
+ol.steps{padding-left:1.3em;font-size:21px}ol.steps li{margin:.6em 0}
+.lims{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.lim{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px;min-height:222px}
+.lim .nx{margin-top:12px;font-size:16px;font-weight:700;color:#1757ac;line-height:1.3}.lim .nx.done{color:#006c10}
+.alts{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.alts .card{padding:20px 22px;min-height:178px}
+.alts .card p{font-size:20px;line-height:1.38}.alts .card.accent{background:#eef4fd;border-color:#bcd5f5}
+.sec-h{font-size:14px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#6b7280;margin:0 0 8px 2px}.colw{display:flex;flex-direction:column}.gapcard{padding:18px 22px}.gapcard ul{font-size:20px;padding-left:1.1em}.gapcard li{margin:.7em 0}
+.contrib p{font-size:23px;line-height:1.35}.contrib h4{margin-bottom:4px}
+.lim b{font-size:21px}.lim p{margin:8px 0 0;font-size:18px;color:#333;line-height:1.38}
+.box-code{background:var(--navy);color:#fff;border-radius:12px;padding:14px 20px;font-size:21px;margin-bottom:14px}.box-code code{background:#223654;color:#fff}
+.qa{display:grid;grid-template-columns:1fr 1fr;gap:10px 22px}.qa>div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 14px}
+.qa b{font-size:16px}.qa p{margin:3px 0 0;font-size:14.5px;line-height:1.3;color:#333}
+/* kapak */
+.cover-slide{background:var(--navy);color:#fff}
+.cover-slide .body{left:0;right:0;top:0;bottom:0}
+.cover{position:absolute;inset:0;display:flex;align-items:center;padding:0 96px}
+.cover-l{flex:1.15;display:flex;flex-direction:column;justify-content:center;padding-right:44px}
+.cover-r{flex:1;display:flex;align-items:center;justify-content:center}
+.eyebrow{font-size:14px;letter-spacing:.14em;font-weight:700;color:#8fb4e8}
+.cover h1{font-size:44px;line-height:1.1;margin:14px 0 14px;font-weight:800;letter-spacing:-.02em}
+.lead{font-size:22px;color:#c9d6ea;margin:0 0 22px}
+.who{font-size:18px;color:#9db0cc;margin:0 0 22px}
+.cover-stats{display:flex;gap:30px}.cover-stats div{border-left:3px solid #338ced;padding-left:14px}
+.cover-stats b{display:block;font-size:38px;font-weight:800;line-height:1.1}.cover-stats span{font-size:14px;color:#9db0cc}
+.dark-card{background:#191919;border-radius:18px;padding:16px 20px;box-shadow:0 10px 40px rgba(0,0,0,.35)}
+.dc-title{font-size:16px;font-weight:700;color:#efefef;margin-bottom:6px}
+.cover-slide .foot{display:none}
+@media print{
+  @page{size:1280px 720px;margin:0}
+  html,body{overflow:visible;height:auto;background:#fff}
+  #stage{position:static;transform:none!important;width:1280px;height:auto}
+  .slide{display:block!important;position:relative;width:1280px;height:720px;page-break-after:always;break-after:page}
+  .notes,.prog{display:none!important}
+}
+</style></head><body>
+<div id="stage">
+<section class="slide cover-slide" id="s1"><div class="body">
+<div class="cover">
+  <div class="cover-l">
+    <div class="eyebrow">BLG 607 · VERİ MADENCİLİĞİ · PROJE SUNUMU</div>
+    <h1>Gürültülü etiketler, erken durdurma ve ince ayar</h1>
+    <p class="lead">Etiket gürültüsü arttıkça tam ince ayar ile dondurulmuş temsil + doğrusal sınıflandırıcı nasıl ayrışır?</p>
+    <p class="who">Gizem Kılıçaslan<br>İstanbul Teknik Üniversitesi<br>Bilgisayar Mühendisliği · Aralık 2026</p>
+    <div class="cover-stats">
+      <div><b>0,402</b><span>G · finetune · %60 gürültü</span></div>
+      <div><b>0,050</b><span>G · frozen_linear · %60 gürültü</span></div>
     </div>
   </div>
-  <div class="notes"><b>(1:00)</b> Seed'ler yalnızca gürültüyü/başlangıcı değiştirir; 10k alt örnek ve bölme sabit — sınırlılık.</div>
-</section>
-
-<section class="slide">
-  <h2>6 · Sonuç 1 — ED kazancı G gürültüyle nasıl büyüyor?</h2>
-  <div class="cols">
-    <div class="fig" style="flex:1.1"><img src="figs/G_vs_noise.png" alt="G vs noise"></div>
-    <div>
-      <table>
-        <tr><th>Gürültü</th><th>G finetune</th><th>G frozen</th></tr>
-        <tr><td>%0</td><td>0,005</td><td>0,000</td></tr>
-        <tr><td>%20</td><td>0,085</td><td>0,006</td></tr>
-        <tr><td>%40</td><td>0,290</td><td>0,018</td></tr>
-        <tr><td>%60</td><td class="hl">0,402</td><td>0,050</td></tr>
-      </table>
-      <ul style="font-size:.85em">
-        <li>Eğim (10 puan başına): finetune <b>≈0,070</b>, frozen <b>≈0,008</b></li>
-        <li><b>3 seed'in 3'ünde</b> ΔG &gt; 0 (0,07–0,38)</li>
-      </ul>
+  <div class="cover-r">
+    <div class="dark-card">
+      <div class="dc-title">%40 gürültüde epoch başına temiz test F1</div>
+      <svg viewBox="0 0 520 300" width="520" height="300" role="img" aria-label="%40 gürültüde epoch başına temiz test F1" xmlns="http://www.w3.org/2000/svg"><line x1="50" x2="490" y1="230.0" y2="230.0" stroke="#303030" stroke-width="1"/><text x="42" y="235.0" text-anchor="end" font-size="14" fill="#9c9c9c">0,5</text><line x1="50" x2="490" y1="183.3" y2="183.3" stroke="#303030" stroke-width="1"/><text x="42" y="188.3" text-anchor="end" font-size="14" fill="#9c9c9c">0,6</text><line x1="50" x2="490" y1="136.7" y2="136.7" stroke="#303030" stroke-width="1"/><text x="42" y="141.7" text-anchor="end" font-size="14" fill="#9c9c9c">0,7</text><line x1="50" x2="490" y1="90.0" y2="90.0" stroke="#303030" stroke-width="1"/><text x="42" y="95.0" text-anchor="end" font-size="14" fill="#9c9c9c">0,8</text><line x1="50" x2="490" y1="43.3" y2="43.3" stroke="#303030" stroke-width="1"/><text x="42" y="48.3" text-anchor="end" font-size="14" fill="#9c9c9c">0,9</text><line x1="50" x2="490" y1="230" y2="230" stroke="#474747" stroke-width="1"/><text x="72.6" y="254" text-anchor="middle" font-size="14" fill="#9c9c9c">1</text><text x="129.0" y="254" text-anchor="middle" font-size="14" fill="#9c9c9c">2</text><text x="241.8" y="254" text-anchor="middle" font-size="14" fill="#9c9c9c">4</text><text x="354.6" y="254" text-anchor="middle" font-size="14" fill="#9c9c9c">6</text><text x="467.4" y="254" text-anchor="middle" font-size="14" fill="#9c9c9c">8</text><polygon points="72.6,53.2 129.0,50.9 185.4,52.8 241.8,54.2 298.2,53.5 354.6,54.0 411.0,58.0 467.4,56.1 467.4,66.7 411.0,58.6 354.6,56.9 298.2,62.7 241.8,57.1 185.4,57.9 129.0,60.7 72.6,55.7" fill="#e76624" fill-opacity="0.18"/><polyline points="72.6,54.7 129.0,54.4 185.4,55.2 241.8,56.1 298.2,58.4 354.6,55.1 411.0,58.4 467.4,60.8" fill="none" stroke="#e76624" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><circle cx="467.4" cy="60.8" r="5" fill="#e76624" stroke="#191919" stroke-width="2"><title>frozen_linear epoch 8: 0,863</title></circle><text x="459.4" y="48.8" font-size="15" fill="#efefef" font-weight="700" text-anchor="end">frozen_linear 0,863</text><polygon points="72.6,45.6 129.0,45.5 185.4,56.4 241.8,79.5 298.2,118.1 354.6,134.4 411.0,181.6 467.4,166.9 467.4,202.9 411.0,185.7 354.6,165.0 298.2,144.7 241.8,89.1 185.4,58.6 129.0,53.7 72.6,48.0" fill="#338ced" fill-opacity="0.18"/><polyline points="72.6,46.7 129.0,48.7 185.4,57.2 241.8,82.8 298.2,127.1 354.6,144.9 411.0,183.0 467.4,181.7" fill="none" stroke="#338ced" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><circle cx="467.4" cy="181.7" r="5" fill="#338ced" stroke="#191919" stroke-width="2"><title>finetune epoch 8: 0,604</title></circle><text x="459.4" y="205.7" font-size="15" fill="#efefef" font-weight="700" text-anchor="end">finetune 0,604</text><text x="270.0" y="270.0" font-size="14" fill="#9c9c9c" font-weight="400" text-anchor="middle">epoch</text></svg>
+      <div class="keys dark"><span class="key"><i style="background:#338ced"></i>finetune</span><span class="key"><i style="background:#e76624"></i>frozen_linear</span></div>
     </div>
   </div>
-  <div class="notes"><b>(1:30)</b> Hata çubukları seed std (n=3). %60'ta frozen'ın seed'leri tutarsız (G 0,016–0,088) → büyüklüğü belirsiz, ama yön her seed'de aynı.</div>
-</section>
-
-<section class="slide">
-  <h2>7 · Sonuç 2 — ED olmadan ve ED ile temiz test F1</h2>
-  <table>
-    <tr><th rowspan="2">Gürültü</th><th colspan="2">finetune</th><th colspan="2">frozen_linear</th><th>tfidf</th></tr>
-    <tr><th>Son epoch</th><th>ED</th><th>Son epoch</th><th>ED</th><th>—</th></tr>
-    <tr><td>%0</td><td>0,908</td><td>0,913</td><td>0,894</td><td>0,894</td><td>0,878</td></tr>
-    <tr><td>%20</td><td class="hl">0,817</td><td class="b">0,901</td><td>0,886</td><td>0,892</td><td>0,866</td></tr>
-    <tr><td>%40</td><td class="hl">0,604</td><td class="b">0,894</td><td>0,863</td><td>0,880</td><td>0,819</td></tr>
-    <tr><td>%60</td><td class="hl">0,447</td><td class="b">0,849</td><td>0,766</td><td>0,816</td><td>0,611</td></tr>
-  </table>
-  <ul>
-    <li><b>ED olmadan</b> ince ayar %20'de zaten frozen'ın altında; %60'ta TF-IDF'in de altında.</li>
-    <li><b>ED ile</b> ince ayar her gürültü düzeyinde en iyi model → frozen'ın "dayanıklılığı" yalnızca <b>son epoch'ta karşılaştırmanın</b> sonucu.</li>
-  </ul>
-  <div class="notes"><b>(1:00)</b> Pratik mesaj: ince ayarı gürültülü veride ED'siz kullanmak çok riskli; ED ile en iyisi. Önemli: ED'li ince ayarın %60'ta 0,849 olması TF-IDF'in 0,611'inden çok iyi.</div>
-</section>
-
-<section class="slide">
-  <h2>8 · Epoch eğrileri</h2>
-  <div class="cols">
-    <div class="fig"><img src="figs/curves_finetune.png" alt="finetune curves"></div>
-    <div class="fig"><img src="figs/curves_frozen_linear.png" alt="frozen curves"></div>
-  </div>
-  <ul style="font-size:.9em">
-    <li>finetune: en iyi epoch %20+ gürültüde ortalama <b>1,3–1,7</b> (temiz veride 3,3); sonra temiz test F1 çöküyor.</li>
-    <li>frozen_linear: %0–40 gürültüde eğriler neredeyse düz (çöküş yok); %60'ta düşük ve dalgalı (seed'ler arası farklı); en iyi epoch daha geç.</li>
-  </ul>
-  <div class="notes"><b>(1:00)</b> Sol: ilk 1–2 epoch'tan sonra düşüş, gürültü arttıkça dik. Sağ: düşüş yok/çok az.</div>
-</section>
-
-<section class="slide">
-  <h2>9 · Mekanizma — model gerçekten ezberliyor mu?</h2>
-  <div class="fig" style="flex:1"><img src="figs/mechanism_finetune.png" alt="mechanism finetune"></div>
-  <div style="font-size:.85em">
-    <b>finetune, eğitim kümesi:</b> turuncu = çevrilmiş örneklerde <i>yanlış etikete</i> uyum (ezberleme); yeşil kesikli = aynı örneklerde <i>gerçek</i> etikete doğruluk.
-    <ul>
-      <li>%40: epoch 1'de ezberleme <b>%5</b> (gerçek etikete doğruluk %88) → epoch 8'de <b>%95</b> (gerçek etiket %1).</li>
-      <li>frozen_linear'da ezberleme sonunda yalnızca <b>%5–10</b>.</li>
+</div></div><div class="notes"><b>(0:30)</b> Kendimi tanıt. Tek cümle: <i>"Bu çalışmada yanlış etiketli veride transformerın kaç epoch eğitilmesi gerektiği ve bunun modelin nasıl kullanıldığına bağlı olup olmadığı incelendi."</i> Sağdaki grafik özet bir ön izleme: aynı gürültüde ince ayar düşüyor, dondurulmuş model düz kalıyor; ayrıntısı sonuçlarda gösterilecek. Akış: problem → öneri → ilgili çalışmalar → katkı → yöntem → sonuçlar → değerlendirme → sınırlılıklar ve alternatifler → demo.</div></section>
+<section class="slide vc" id="s2"><header><div class="kicker"><i></i>Problem</div><h2>Gerçek veride etiketler hatalıdır; model yanlışları ezberlerse başarı çöker</h2></header><div class="body">
+<div class="cols2">
+  <div>
+    <ul class="big">
+      <li>Metin etiketleri kitle kaynak, kural tabanlı etiketleme ve zayıf denetimden gelir: <b>bir kısmı yanlış</b>.</li>
+      <li>Derin ağlar rastgele etiketleri bile öğrenebilir (Zhang vd. 2017); ama önce <b>basit örüntüleri</b>, yanlış örnekleri <b>sonra</b> ezberler (Arpit vd. 2017).</li>
+      <li>Sonuç: <b>kaç epoch eğitildiği</b> kritik. Üstelik gerçek dünyada çoğu zaman temiz bir doğrulama kümesi de yok.</li>
+      <li>Önceden eğitilmiş transformerlar iki biçimde kullanılır: <b>tam ince ayar</b> veya <b>dondurulmuş gövde + doğrusal katman</b>.</li>
     </ul>
   </div>
-  <div class="notes"><b>(1:30)</b> Bu, ara rapordaki "alt sınır" argümanının (≥%66/81/90) doğrudan ölçümle doğrulanması: gerçek değerler %89/95/98,5. Model önce yanlış etiketli örnekleri DOĞRU (gerçek etikete göre) sınıflıyor, sonra yanlış etikete kaydırıyor — "önce temiz sinyali öğrenir, sonra gürültüyü ezberler" doğrudan görülüyor.</div>
-</section>
-
-<section class="slide">
-  <h2>10 · ED'yi sınırlayan gürültülü doğrulama mı?</h2>
-  <table>
-    <tr><th>Model</th><th>Gürültü</th><th>G (gürültülü val ile seçim)</th><th>G (temiz val ile seçim)</th></tr>
-    <tr><td>finetune</td><td>%20</td><td>0,085</td><td>0,085</td></tr>
-    <tr><td>finetune</td><td>%40</td><td>0,290</td><td>0,289</td></tr>
-    <tr><td>finetune</td><td>%60</td><td>0,402</td><td>0,402</td></tr>
-    <tr><td>frozen_linear</td><td>%60</td><td>0,050</td><td>0,059</td></tr>
-  </table>
-  <div class="box warn"><b>Hayır.</b> Epoch'u temiz doğrulama etiketleriyle seçmek neredeyse hiçbir şey değiştirmiyor. Yüksek gürültüde ED'li F1'in düşmesi, modelin gürültülü etiketlerden zaten daha az öğrenmesinden geliyor — model seçiminden değil.</div>
-  <ul><li>Pratik anlam: temiz doğrulama kümesi olmasa da ED bu düzenekte neredeyse aynı kazancı verir.</li></ul>
-  <div class="notes"><b>(1:00)</b> Ara raporda "gürültülü val seçimi zayıflatır" tahminim vardı; ölçüm bunu yanlışladı, raporu düzelttim. Hipotezlerin desteklenmemesi başarısızlık değil — burada kendi tahminimi verinin düzelttiği bir örnek.</div>
-</section>
-
-<section class="slide">
-  <h2>11 · AS ve hipotez ne ölçüde yanıtlandı?</h2>
-  <div class="box"><b>Hipotez: destekleniyor</b> — G, finetune'da frozen'dan çok daha hızlı artıyor (eğim ≈0,070 vs ≈0,008; 3/3 seed'de aynı yön).</div>
-  <ul>
-    <li><b>AS (temiz test başarısı):</b> ED'siz ince ayar gürültüde en kırılgan; ED ile en iyi model.</li>
-    <li><b>AS (ED bağımlılığı):</b> ince ayar ED'ye güçlü bağımlı (G≤0,40), frozen'da neredeyse bağımsız (G≤0,05).</li>
-    <li><b>Mekanizma:</b> fark, ince ayarın yanlış etiketleri ezberlemesiyle uyumlu ve doğrudan ölçüldü.</li>
-  </ul>
-  <div class="box warn"><b>Kesin söylemediğimiz:</b> farkın <i>yalnızca</i> kapasiteden geldiği (optimizer farkı kontrol edilmedi) ve başka veri/model/gürültü türlerine genellenebildiği.</div>
-  <div class="notes"><b>(1:00)</b> Hocanın "ne ölçüde" sorusu: yön net ve tutarlı; büyüklük n=3 ile kabaca; nedensellik (kapasite) için öğrenme oranı taraması gerekir.</div>
-</section>
-
-<section class="slide">
-  <h2>12 · Sınırlılıklar</h2>
-  <ul>
-    <li><b>3 seed</b> (std n=3); alt örnek ve bölme sabit.</li>
-    <li><b>Tek veri kümesi</b> (4 sınıf, kolay), <b>tek gövde</b>, <b>yalnızca simetrik gürültü</b>.</li>
-    <li><b>İki model yalnızca kapasite bakımından farklı değil:</b> AdamW 2e-5 + fp16 vs Adam 1e-3; hiçbiri ayarlanmadı. (Frozen %0 gürültüde 5. epoch'ta platoda → yetersiz eğitim olası değil, ama öğrenme oranı taraması yapılmadı.)</li>
-    <li><b>G eğitim bütçesine bağlı</b> (8 epoch, zamanlayıcı yok).</li>
-    <li>Train doğruluğu finetune'da eğitim sırasında, frozen'da epoch sonunda ölçüldü (yalnızca ana tabloda; mekanizma analizinde ikisi de eval modunda ölçüldü).</li>
-    <li>Gerçek gürültü genellikle <b>sınıfa bağlı</b>; simetrik gürültü bunu yakalamaz.</li>
-  </ul>
-  <div class="notes"><b>(1:00)</b> Dürüstçe say; hoca bunları nasılsa soracak.</div>
-</section>
-
-<section class="slide">
-  <h2>13 · Alternatif yaklaşımlar ve devam</h2>
-  <div class="cols">
-    <div>
-      <p class="b">Alternatif yöntemler</p>
-      <ul>
-        <li>Gürültüye dayanıklı eğitim: <b>etiket yumuşatma</b>, GCE/simetrik kayıp, Co-teaching, DivideMix</li>
-        <li><b>Kısmi ince ayar</b>: LoRA / yalnızca üst katmanlar (iki uç arasında)</li>
-        <li><b>Kayıp-tabanlı örnek ayıklama</b> / yeniden etiketleme (cleanlab)</li>
-        <li>Düşük öğrenme oranı + ısınma/çizelge</li>
-      </ul>
+  <div style="display:flex;flex-direction:column;justify-content:center">
+    <div class="ex"><div class="ex-h">Gerçek bir örnek <span>(demo_data, seed 0, %40 gürültü — projenin kendi gürültü kodu)</span></div>
+      <div class="ex-t">“Novell Puts Desktop Linux to Work Updated OS includes software applications designed for business users.”</div>
+      <div class="ex-l"><span class="pill">doğru etiket: Sci/Tech</span><span class="arrow">→</span><span class="pill bad">gürültülü etiket: Business</span></div></div>
+  </div>
+</div>
+<div class="cols2" style="margin-top:20px">
+  <div class="card"><h4>Tam ince ayar</h4><p><b>≈67 M parametre</b> güncellenir.</p></div>
+  <div class="card"><h4>Dondurulmuş gövde + doğrusal</h4><p>Yalnızca <b>3.076 parametre</b> eğitilir.</p></div>
+</div></div><div class="notes"><b>(1:00)</b> Pratik motivasyon: gerçek veride etiketler hatalı ve eğitimin ne zaman durdurulacağı sonucu belirliyor. Zhang vd.: ağ rastgele etiketi bile öğrenir; Arpit vd.: gerçek veride önce basit örüntüler öğrenilir, gürültü sonra ezberlenir. Sağdaki örnek projenin gürültü fonksiyonunun gerçek çıktısı: bir haber başlığının etiketi doğru sınıftan başka bir sınıfa çevriliyor. Alttaki iki kart, transformerın iki yaygın kullanım biçiminde eğitilen parametre sayısını gösteriyor (sayıları yorumsuz ver; yorum sonuçlarda).</div></section>
+<section class="slide vc" id="s3"><header><div class="kicker"><i></i>Öneri</div><h2>Öneri: ED'nin değerini G ile ölçmek; hipotez, G'nin ince ayarda gürültüyle daha hızlı artması</h2></header><div class="body">
+<div class="cols2">
+  <div>
+    <div class="card"><h4>Araştırma sorusu</h4><p>Etiket gürültüsü arttıkça, tam ince ayarlı transformer ile dondurulmuş temsil + doğrusal sınıflandırıcının <b>temiz test başarısı</b> ve <b>erken durdurmaya bağımlılığı</b> nasıl farklılaşır?</p></div>
+    <div class="card" style="margin-top:12px"><h4>Hipotez</h4><p>Simetrik gürültü oranı arttıkça ED'nin sağladığı temiz test F1 kazancı <b>G</b>, ince ayarda dondurulmuş+doğrusal modele göre <b>daha hızlı artar</b>.</p></div>
+    <div class="formula">G = F1<sub>test</sub>(ED epoch'u) − F1<sub>test</sub>(son epoch)</div>
+    <p class="mut">ED epoch'u = <b>gürültülü</b> val F1'inin en yüksek olduğu epoch. AS ve hipotez proje boyunca <b>değişmedi</b>; yalnızca ek ölçümler eklendi (ezberleme, temiz-val ED).</p>
+  </div>
+  <div>
+    <div class="figbox">
+      <div class="fig-t">Örnek koşu: finetune, %40 gürültü, seed 0</div>
+      <svg viewBox="0 0 560 330" width="560" height="330" role="img" aria-label="Örnek koşuda ED ve G" xmlns="http://www.w3.org/2000/svg"><line x1="52" x2="412" y1="268.0" y2="268.0" stroke="#e7e7e7" stroke-width="1"/><text x="44" y="273.0" text-anchor="end" font-size="14" fill="#666666">0,5</text><line x1="52" x2="412" y1="212.4" y2="212.4" stroke="#e7e7e7" stroke-width="1"/><text x="44" y="217.4" text-anchor="end" font-size="14" fill="#666666">0,6</text><line x1="52" x2="412" y1="156.9" y2="156.9" stroke="#e7e7e7" stroke-width="1"/><text x="44" y="161.9" text-anchor="end" font-size="14" fill="#666666">0,7</text><line x1="52" x2="412" y1="101.3" y2="101.3" stroke="#e7e7e7" stroke-width="1"/><text x="44" y="106.3" text-anchor="end" font-size="14" fill="#666666">0,8</text><line x1="52" x2="412" y1="45.8" y2="45.8" stroke="#e7e7e7" stroke-width="1"/><text x="44" y="50.8" text-anchor="end" font-size="14" fill="#666666">0,9</text><line x1="52" x2="412" y1="268" y2="268" stroke="#c2c2c2" stroke-width="1"/><text x="70.5" y="292" text-anchor="middle" font-size="14" fill="#666666">1</text><text x="116.6" y="292" text-anchor="middle" font-size="14" fill="#666666">2</text><text x="162.8" y="292" text-anchor="middle" font-size="14" fill="#666666">3</text><text x="208.9" y="292" text-anchor="middle" font-size="14" fill="#666666">4</text><text x="255.1" y="292" text-anchor="middle" font-size="14" fill="#666666">5</text><text x="301.2" y="292" text-anchor="middle" font-size="14" fill="#666666">6</text><text x="347.4" y="292" text-anchor="middle" font-size="14" fill="#666666">7</text><text x="393.5" y="292" text-anchor="middle" font-size="14" fill="#666666">8</text><polyline points="70.5,49.5 116.6,58.1 162.8,64.0 208.9,100.3 255.1,135.2 301.2,155.4 347.4,210.4 393.5,235.7" fill="none" stroke="#257de0" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><circle cx="70.5" cy="49.5" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>epoch 1: 0,893</title></circle><circle cx="116.6" cy="58.1" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>epoch 2: 0,878</title></circle><circle cx="162.8" cy="64.0" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>epoch 3: 0,867</title></circle><circle cx="208.9" cy="100.3" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>epoch 4: 0,802</title></circle><circle cx="255.1" cy="135.2" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>epoch 5: 0,739</title></circle><circle cx="301.2" cy="155.4" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>epoch 6: 0,703</title></circle><circle cx="347.4" cy="210.4" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>epoch 7: 0,604</title></circle><circle cx="393.5" cy="235.7" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>epoch 8: 0,558</title></circle><line x1="70.5" x2="442" y1="49.5" y2="49.5" stroke="#666666" stroke-width="1.5" stroke-dasharray="6 4"/><line x1="393.5" x2="442" y1="235.7" y2="235.7" stroke="#666666" stroke-width="1.5" stroke-dasharray="6 4"/><line x1="434" x2="434" y1="49.5" y2="235.7" stroke="#191919" stroke-width="2.5"/><text x="444.0" y="140.6" font-size="22" fill="#191919" font-weight="800" text-anchor="start">G</text><text x="444.0" y="162.6" font-size="16" fill="#666666" font-weight="600" text-anchor="start">0,335</text><text x="82.5" y="37.5" font-size="15" fill="#191919" font-weight="700" text-anchor="start">ED: epoch 1</text><text x="393.5" y="263.7" font-size="15" fill="#191919" font-weight="700" text-anchor="middle">son epoch</text><text x="232.0" y="308.0" font-size="14" fill="#666666" font-weight="400" text-anchor="middle">epoch</text></svg>
+      <div class="fig-c">Temiz test F1'i epoch 1'de 0,893; epoch 8'de 0,558. Aradaki fark G = 0,335.</div>
     </div>
-    <div>
-      <p class="b">Sonraki deneyler</p>
+  </div>
+</div></div><div class="notes"><b>(1:15)</b> Öneri: ED'nin değerini bir sayıya, G'ye dökmek ve bu sayının gürültüyle nasıl değiştiğini iki kullanım biçimi için karşılaştırmak. G'yi bu tek koşu üzerinde anlat: eğri bir tepe yapıyor, sonra düşüyor; ED tepeyi yakalamak demek. G aynı koşunun iki noktasını karşılaştırır → ek rastgelelik yok. ED ayrı bir koşu değil; epoch loglarından sonradan okunur (öğrenme oranı çizelgesi olmadığı için eğitim yörüngesi aynı). Gürültülü val kullanılıyor çünkü pratikte eldeki tek sinyal bu; test hiçbir zaman seçimde kullanılmaz. AS ve hipotez değişmedi; ödevin 'değiştiyse gerekçe' maddesi için bunu açıkça söyle.</div></section>
+<section class="slide vc" id="s4"><header><div class="kicker"><i></i>İlgili çalışmalar</div><h2>Ezberleme ve erken durdurma, farklı model ve ortamlarda incelenmiş</h2></header><div class="body">
+<table class="t lit">
+  <tr><th style="width:23%">Çalışma</th><th>Bulgusu</th><th style="width:30%">Bu çalışmayla ilişkisi</th></tr>
+  <tr><td><b>Zhang vd.</b> ICLR 2017<br><b>Arpit vd.</b> ICML 2017</td><td>Ağlar rastgele etiketleri öğrenebilir; gerçek veride basit örüntüler önce, gürültü sonra öğrenilir.</td><td>Motivasyon; epoch 1'de ezberleme düşük (ölçüldü)</td></tr>
+  <tr><td><b>Li, Soltanolkotabi, Oymak</b> AISTATS 2020</td><td>Erken durdurmalı gradyan inişi gürültüye karşı kanıtlanabilir dayanıklı (teori).</td><td>Pratik kazanç <b>G</b> ile ölçülüyor</td></tr>
+  <tr><td><b>Zhu vd.</b> ACL Insights 2022</td><td>BERT, AG News dahil enjekte gürültüde ED ile dayanıklı; ED'siz zirveden sonra yanlışı ezberliyor. ED için gürültülü val kullanmışlar.</td><td><span class="ok">Uyumlu</span> — en yakın çalışma. Dondurulmuş karşılaştırma ve G yok</td></tr>
+  <tr><td><b>Tänzer vd.</b> ACL 2022</td><td>NER'de üç aşama: fitting, settling, memorisation. Durma noktası fazla kritik değil.</td><td><span class="diff">Farklı bağlam</span> — burada ED çok kritik (sınıflama, yüksek gürültü)</td></tr>
+  <tr><td><b>Kim vd.</b> ACL 2024</td><td>Parametre-verimli ince ayar gürültüyü ezberlemekte zorlanır; ama temiz örnekleri öğrenmesi de zorlaşır.</td><td><span class="ok">Uyumlu</span> — frozen kolu: ezberlemiyor ama %60'ta yine düşüyor</td></tr>
+  <tr><td><b>Ahn vd.</b> IJCAI 2024</td><td>Önce doğrusal sınıflandırıcıyı ayrı eğitmek, özellik çıkarıcıyı gürültüden korur (TURN).</td><td><span class="next">Devam fikri</span> — iki kolun birleşimi</td></tr>
+</table></div><div class="notes"><b>(0:45)</b> Hoca 'bu yapılmış mı' diye soracaktır: büyük parçaları yapılmış, bunu açıkça söyle. En yakını Zhu vd. 2022: AG News üzerinde BERT, %40/60/70 düzgün gürültü, ED'yi gürültülü val ile yapıyorlar — buradaki ince ayar eğrileriyle ve gürültülü-val bulgusuyla uyumlu. Onlar dondurulmuş karşılaştırma yapmıyor ve G tanımlamıyor. Tänzer ile fark: NER'de durma noktası az kritikmiş; bu çalışmada sınıflamada ve yüksek gürültüde çok kritik — 'farklı görev/bağlam' diye açıkla. Kim vd. ve Ahn vd. çalışmanın iki kolunu ve devam fikrini destekliyor.</div></section>
+<section class="slide vc" id="s5"><header><div class="kicker"><i></i>Katkı</div><h2>Fark: aynı gövdeyle iki kullanım biçiminde ED'nin değeri ve ezberleme ölçülüyor</h2></header><div class="body">
+<div class="cols2" style="align-items:stretch">
+  <div class="colw">
+    <div class="sec-h">Literatürde</div>
+    <div class="card gapcard">
       <ul>
-        <li>Asimetrik (sınıfa bağlı) gürültü</li>
-        <li>İkinci, daha zor/çok sınıflı veri kümesi</li>
-        <li>5–10 seed, daha sık gürültü ızgarası, G farkı için güven aralığı</li>
-        <li>Öğrenme oranı/optimizer taraması (kapasite iddiasını kesinleştirmek)</li>
+        <li>Derin ağlar yanlış etiketleri ezberler; basit örüntüler önce öğrenilir (Zhang, Arpit vd.).</li>
+        <li>Erken durdurmalı gradyan inişi, kuramsal olarak gürültüye karşı dayanıklıdır (Li vd.).</li>
+        <li>BERT'te ED gürültüye karşı işe yarıyor ve gürültülü doğrulama kümesi yeterli (Zhu vd.); NER'de ince ayarın aşamaları izlenmiş (Tänzer vd.).</li>
+        <li>Parametre-verimli ince ayar (Kim vd.) ve önce doğrusal sınıflandırıcıyı eğitme (Ahn vd.) önerilmiş.</li>
       </ul>
     </div>
   </div>
-  <div class="notes"><b>(1:00)</b> "Neden ED yerine bunları denemediniz?" → kapsam; ED en basit ve en yaygın savunma, temel karşılaştırma olarak seçildi.</div>
-</section>
-
-<section class="slide">
-  <h2>14 · Demo</h2>
-  <div class="box"><code>python demo.py</code> &nbsp;— ≈1 dk, internetsiz, örnek veriyle (1200 train / 300 val / 1140 test)</div>
-  <ol>
-    <li><b>Veri:</b> stratified örnek, sınıf dengesi</li>
-    <li><b>Gürültü:</b> gerçek oran = 0,400; <b>test etiketleri değişmedi: False</b>; örnek çevrilmiş etiket</li>
-    <li><b>3 strateji</b> koşar; epoch tablosu (gürültülü val F1 / temiz test F1)</li>
-    <li><b>Post-hoc ED ve G</b>: finetune'un G'si frozen'dan büyük</li>
-  </ol>
-  <p class="sub">Tam deney sonuçları (36 koşu) <code>results/</code> altında önceden hesaplı: <code>python -m src.analyze</code> ile tablo/grafikler yeniden üretilir · testler: <code>python -m pytest -q</code></p>
-  <div class="notes"><b>(demo ≈ 3 dk + sorular 5 dk)</b> Yedek: demo çökerse <code>results/summary_agg.csv</code> ve bu slaytlardaki grafikleri göster. Demo kısa örnek veriyle çalıştığı için sayılar tam deneyden farklıdır (G hâlâ finetune &gt; frozen).</div>
-</section>
-
+  <div class="colw">
+    <div class="sec-h">Katkı</div>
+    <div class="card big3 contrib"><div class="n">1</div><p>Aynı gövdeyle iki kullanım biçimi için <b>ED'nin değerini G ile</b> ve <b>gürültü eğrisi boyunca</b> ölçmek.</p></div>
+    <div class="card big3 contrib" style="margin-top:14px"><div class="n">2</div><p>Ezberlemeyi <b>epoch epoch doğrudan</b> ölçmek: etiketi çevrilmiş eğitim örneklerinde modelin hangi etikete uyduğuna bakılır.</p></div>
+  </div>
+</div>
+<p class="mut" style="margin-top:16px">Taranan çalışmalarda birebir aynı düzenek bulunamadı; tarama kapsamlı değildir.</p></div><div class="notes"><b>(1:00)</b> Sol: literatürün verdiği zemin. Sağ: çalışmanın eklediği iki ölçüm. Birincisi G: ED'nin kazancını sayıya döküyor ve bunu %0–60 gürültü boyunca, iki kullanım biçimi için ve her seed'de veriyor. İkincisi ezberlemenin doğrudan ölçümü: yalnızca doğruluk düşüşünden çıkarım yapılmıyor; etiketi çevrilmiş örneklerde modelin gerçek mi yanlış mı etiketi öğrendiği epoch epoch izleniyor. Söylem: 'taranan çalışmalarda birebir aynı düzenek bulunamadı; tarama kapsamlı değil.' 'Kimse yapmadı' deme.</div></section>
+<section class="slide vc" id="s6"><header><div class="kicker"><i></i>Yöntem · Veri ve gürültü</div><h2>Önce böl, sonra gürültüle: test kümesi hiçbir zaman gürültülenmez</h2></header><div class="body">
+<div class="flow">
+  <div class="fb"><b>AG News</b><span>120 bin eğitim<br>4 sınıf</span></div><div class="fa">→</div>
+  <div class="fb"><b>Stratified 10 bin</b><span>alt örnek</span></div><div class="fa">→</div>
+  <div class="fb"><b>8 bin train<br>2 bin val</b><span>stratified bölme</span></div><div class="fa">→</div>
+  <div class="fb hot"><b>Gürültü ekle</b><span>yalnızca train + val<br>seed'e bağlı</span></div><div class="fa">→</div>
+  <div class="fb"><b>3 model</b><span>8 epoch</span></div>
+</div>
+<div class="fb test"><b>Resmi test: 7.600 örnek</b><span>gürültülenmez · yalnızca temiz F1 raporlamak için</span></div>
+<div class="cols2" style="margin-top:14px;align-items:flex-start">
+  <div>
+    <div class="fig-t">Simetrik gürültü, r = 0,4 için geçiş matrisi</div>
+    <div class="mat"><div class="mh"></div><div class="mh">World</div><div class="mh">Sports</div><div class="mh">Business</div><div class="mh">Sci/Tech</div><div class="mh rl">World</div><div class="mc dg">0,60</div><div class="mc of">0,13</div><div class="mc of">0,13</div><div class="mc of">0,13</div><div class="mh rl">Sports</div><div class="mc of">0,13</div><div class="mc dg">0,60</div><div class="mc of">0,13</div><div class="mc of">0,13</div><div class="mh rl">Business</div><div class="mc of">0,13</div><div class="mc of">0,13</div><div class="mc dg">0,60</div><div class="mc of">0,13</div><div class="mh rl">Sci/Tech</div><div class="mc of">0,13</div><div class="mc of">0,13</div><div class="mc of">0,13</div><div class="mc dg">0,60</div></div>
+    <p class="mut" style="margin-top:6px">Satır = gerçek sınıf, sütun = gürültülü etiket. Köşegen 1−r, diğerleri r/3. Gerçek koşularda tam <code>round(r·n)</code> etiket çevrilir (1600 / 3200 / 4800).</p>
+  </div>
+  <div>
+    <ul>
+      <li><b>Neden bu sıra?</b> Gürültü test'e girerse F1 bozuk etiketlere karşı ölçülür; sıra, F1'i dürüst bir genelleme ölçüsü yapar.</li>
+      <li><b>Neden tam sayıda çevirme?</b> Her koşuda gerçek oran = nominal oran; seed farkı yalnızca <i>hangilerinin</i> yanlış olduğundan gelir.</li>
+      <li><b>Neden %60'a kadar?</b> K=4'te %75'te etiketler doğru sınıf hakkında bilgi taşımaz; %60'ta doğru sınıf (0,4) hâlâ en olası etiket.</li>
+    </ul>
+  </div>
+</div></div><div class="notes"><b>(1:00)</b> Sıra önemli: önce bölme, sonra gürültü (yalnızca train ve val). Birim testleri bunu doğrular: gerçek oran, çevrilen etiketin asla doğru sınıfta kalmaması, girdinin değişmemesi, seed tekrarlanabilirliği, test'in dokunulmamış olması. Geçiş matrisi: köşegen 0,6, diğer üç sınıfın her biri 0,133. Doğru sınıf yine de en olası tek etiket — öğrenme zor ama mümkün.</div></section>
+<section class="slide vc" id="s7"><header><div class="kicker"><i></i>Yöntem · Modeller</div><h2>Aynı gövdeyle iki kullanım biçimi ve bir TF-IDF referansı</h2></header><div class="body">
+<div class="cards3">
+  <div class="mcard"><h4><i style="background:#257de0"></i>finetune</h4><svg viewBox="0 0 330 150" width="330" height="150" role="img" aria-label="finetune şeması" xmlns="http://www.w3.org/2000/svg"><rect x="4" y="40" width="62" height="56" rx="8" fill="#f6f8fb" stroke="#c2c2c2" stroke-width="1.5"/><text x="35.0" y="65.0" font-size="15" fill="#191919" font-weight="700" text-anchor="middle">metin</text><text x="35.0" y="83.0" font-size="13" fill="#191919" font-weight="400" text-anchor="middle">128 tok.</text><line x1="68" x2="84" y1="68" y2="68" stroke="#666666" stroke-width="2"/><path d="M90,68 l-8,-5 v10 z" fill="#666666"/><rect x="92" y="22" width="150" height="92" rx="8" fill="#cfe3fb" stroke="#257de0" stroke-width="1.5"/><text x="167.0" y="65.0" font-size="15" fill="#191919" font-weight="700" text-anchor="middle">DistilBERT</text><text x="167.0" y="83.0" font-size="13" fill="#191919" font-weight="400" text-anchor="middle">66,4 M · eğitilir</text><line x1="244" x2="256" y1="68" y2="68" stroke="#666666" stroke-width="2"/><path d="M262,68 l-8,-5 v10 z" fill="#666666"/><rect x="264" y="40" width="62" height="56" rx="8" fill="#cfe3fb" stroke="#257de0" stroke-width="1.5"/><text x="295.0" y="65.0" font-size="15" fill="#191919" font-weight="700" text-anchor="middle">başlık</text><text x="295.0" y="83.0" font-size="13" fill="#191919" font-weight="400" text-anchor="middle">0,59 M</text><text x="167.0" y="138.0" font-size="14" fill="#666666" font-weight="400" text-anchor="middle">tüm ağırlıklar güncellenir</text></svg>
+    <p>Tüm DistilBERT eğitilir. AdamW 2e-5, batch 32, 8 epoch, fp16. <b>ED yok</b>, her epoch loglanır.</p><p class="why"><b>Neden:</b> gövdenin tamamı eğitilir; tüm eğitim yörüngesi gözlenir.</p></div>
+  <div class="mcard"><h4><i style="background:#f47230"></i>frozen_linear</h4><svg viewBox="0 0 330 150" width="330" height="150" role="img" aria-label="frozen şeması" xmlns="http://www.w3.org/2000/svg"><rect x="4" y="40" width="62" height="56" rx="8" fill="#f6f8fb" stroke="#c2c2c2" stroke-width="1.5"/><text x="35.0" y="65.0" font-size="15" fill="#191919" font-weight="700" text-anchor="middle">metin</text><text x="35.0" y="83.0" font-size="13" fill="#191919" font-weight="400" text-anchor="middle">128 tok.</text><line x1="68" x2="84" y1="68" y2="68" stroke="#666666" stroke-width="2"/><path d="M90,68 l-8,-5 v10 z" fill="#666666"/><rect x="92" y="22" width="150" height="92" rx="8" fill="#eeeeee" stroke="#c2c2c2" stroke-width="1.5" stroke-dasharray="5 4"/><text x="167.0" y="65.0" font-size="15" fill="#191919" font-weight="700" text-anchor="middle">DistilBERT</text><text x="167.0" y="83.0" font-size="13" fill="#191919" font-weight="400" text-anchor="middle">donuk · bir kez</text><line x1="244" x2="256" y1="68" y2="68" stroke="#666666" stroke-width="2"/><path d="M262,68 l-8,-5 v10 z" fill="#666666"/><rect x="264" y="40" width="62" height="56" rx="8" fill="#fde0d0" stroke="#f47230" stroke-width="1.5"/><text x="295.0" y="65.0" font-size="15" fill="#191919" font-weight="700" text-anchor="middle">Linear</text><text x="295.0" y="83.0" font-size="13" fill="#191919" font-weight="400" text-anchor="middle">3.076</text><text x="167.0" y="138.0" font-size="14" fill="#666666" font-weight="400" text-anchor="middle">yalnızca 768→4 katman eğitilir</text></svg>
+    <p>Gövde donuk; ortalama-havuzlanmış gömme bir kez hesaplanıp saklanır. Tek <code>Linear</code>, Adam 1e-3, 8 epoch.</p><p class="why"><b>Neden:</b> aynı gövde, yaygın ve ucuz ikinci kullanım biçimi.</p></div>
+  <div class="mcard"><h4><i style="background:#00b894"></i>baseline_tfidf</h4><svg viewBox="0 0 330 150" width="330" height="150" role="img" aria-label="tfidf şeması" xmlns="http://www.w3.org/2000/svg"><rect x="4" y="40" width="62" height="56" rx="8" fill="#f6f8fb" stroke="#c2c2c2" stroke-width="1.5"/><text x="35.0" y="68.0" font-size="15" fill="#191919" font-weight="700" text-anchor="middle">metin</text><line x1="68" x2="84" y1="68" y2="68" stroke="#666666" stroke-width="2"/><path d="M90,68 l-8,-5 v10 z" fill="#666666"/><rect x="92" y="22" width="150" height="92" rx="8" fill="#d6f3ec" stroke="#00b894" stroke-width="1.5"/><text x="167.0" y="65.0" font-size="15" fill="#191919" font-weight="700" text-anchor="middle">TF-IDF</text><text x="167.0" y="83.0" font-size="13" fill="#191919" font-weight="400" text-anchor="middle">1–2-gram · 50 bin</text><line x1="244" x2="256" y1="68" y2="68" stroke="#666666" stroke-width="2"/><path d="M262,68 l-8,-5 v10 z" fill="#666666"/><rect x="264" y="40" width="62" height="56" rx="8" fill="#d6f3ec" stroke="#00b894" stroke-width="1.5"/><text x="295.0" y="68.0" font-size="15" fill="#191919" font-weight="700" text-anchor="middle">LR</text><text x="167.0" y="138.0" font-size="14" fill="#666666" font-weight="400" text-anchor="middle">transformer yok · epoch yok</text></svg>
+    <p>TF-IDF (1–2-gram, 50 bin) + lojistik regresyon. Epoch yok; ΔF1 raporlanır.</p><p class="why"><b>Neden:</b> transformer olmayan referans.</p></div>
+</div>
+<ul class="small">
+  <li>Gövde: <code>distilbert-base-uncased</code>, max_len 128. Hiperparametreler <b>bilerek ayarlanmadı</b> (yaygın varsayılanlar). Metrik: <b>makro-F1</b>.</li>
+</ul></div><div class="notes"><b>(1:00)</b> Mean pooling: DistilBERT'te [CLS] ayrı bir cümle hedefiyle eğitilmedi. DistilBERT seçimi: 36 deneyi tek 8 GB GPU'da yaklaşık yarım saatte koşturmak. Parametre sayıları: gövde ≈66,4 M; ince ayar başlığı (Hugging Face varsayılanı: CLS → 768×768 katman → ReLU → dropout → sınıflandırıcı) ≈0,59 M; frozen kolunda yalnızca 768×4+4 = 3.076 parametre eğitiliyor. Hiperparametreler ayarlanmadı; iki kolun optimizer, öğrenme oranı ve başlık yapısı aynı değil (sınırlılıklar slaytında). Sorulursa: frozen'da eğitilen parametre sayısı çok az, bu ezberlemenin neden az olduğuyla uyumlu ama farkın nedeni ayrıştırılmadı.</div></section>
+<section class="slide vc" id="s8"><header><div class="kicker"><i></i>Yöntem · Deneysel düzenek</div><h2>36 koşu; ED ayrı bir koşu değil, aynı koşunun loglarından okunuyor</h2></header><div class="body">
+<div class="cols2">
+  <div>
+    <div class="figbox"><svg viewBox="0 0 600 222" width="600" height="222" role="img" aria-label="36 koşuluk deney matrisi" xmlns="http://www.w3.org/2000/svg"><text x="170.0" y="22.0" font-size="15" fill="#191919" font-weight="700" text-anchor="middle">gürültü %0</text><rect x="124" y="36" width="28" height="28" rx="4" fill="#257de0"><title>finetune · %0 · seed 0</title></rect><rect x="156" y="36" width="28" height="28" rx="4" fill="#257de0"><title>finetune · %0 · seed 1</title></rect><rect x="188" y="36" width="28" height="28" rx="4" fill="#257de0"><title>finetune · %0 · seed 2</title></rect><rect x="124" y="74" width="28" height="28" rx="4" fill="#f47230"><title>frozen_linear · %0 · seed 0</title></rect><rect x="156" y="74" width="28" height="28" rx="4" fill="#f47230"><title>frozen_linear · %0 · seed 1</title></rect><rect x="188" y="74" width="28" height="28" rx="4" fill="#f47230"><title>frozen_linear · %0 · seed 2</title></rect><rect x="124" y="112" width="28" height="28" rx="4" fill="#00b894"><title>TF-IDF · %0 · seed 0</title></rect><rect x="156" y="112" width="28" height="28" rx="4" fill="#00b894"><title>TF-IDF · %0 · seed 1</title></rect><rect x="188" y="112" width="28" height="28" rx="4" fill="#00b894"><title>TF-IDF · %0 · seed 2</title></rect><text x="138.0" y="156.0" font-size="13" fill="#666666" font-weight="400" text-anchor="middle">0</text><text x="170.0" y="156.0" font-size="13" fill="#666666" font-weight="400" text-anchor="middle">1</text><text x="202.0" y="156.0" font-size="13" fill="#666666" font-weight="400" text-anchor="middle">2</text><text x="282.0" y="22.0" font-size="15" fill="#191919" font-weight="700" text-anchor="middle">gürültü %20</text><rect x="236" y="36" width="28" height="28" rx="4" fill="#257de0"><title>finetune · %20 · seed 0</title></rect><rect x="268" y="36" width="28" height="28" rx="4" fill="#257de0"><title>finetune · %20 · seed 1</title></rect><rect x="300" y="36" width="28" height="28" rx="4" fill="#257de0"><title>finetune · %20 · seed 2</title></rect><rect x="236" y="74" width="28" height="28" rx="4" fill="#f47230"><title>frozen_linear · %20 · seed 0</title></rect><rect x="268" y="74" width="28" height="28" rx="4" fill="#f47230"><title>frozen_linear · %20 · seed 1</title></rect><rect x="300" y="74" width="28" height="28" rx="4" fill="#f47230"><title>frozen_linear · %20 · seed 2</title></rect><rect x="236" y="112" width="28" height="28" rx="4" fill="#00b894"><title>TF-IDF · %20 · seed 0</title></rect><rect x="268" y="112" width="28" height="28" rx="4" fill="#00b894"><title>TF-IDF · %20 · seed 1</title></rect><rect x="300" y="112" width="28" height="28" rx="4" fill="#00b894"><title>TF-IDF · %20 · seed 2</title></rect><text x="250.0" y="156.0" font-size="13" fill="#666666" font-weight="400" text-anchor="middle">0</text><text x="282.0" y="156.0" font-size="13" fill="#666666" font-weight="400" text-anchor="middle">1</text><text x="314.0" y="156.0" font-size="13" fill="#666666" font-weight="400" text-anchor="middle">2</text><text x="394.0" y="22.0" font-size="15" fill="#191919" font-weight="700" text-anchor="middle">gürültü %40</text><rect x="348" y="36" width="28" height="28" rx="4" fill="#257de0"><title>finetune · %40 · seed 0</title></rect><rect x="380" y="36" width="28" height="28" rx="4" fill="#257de0"><title>finetune · %40 · seed 1</title></rect><rect x="412" y="36" width="28" height="28" rx="4" fill="#257de0"><title>finetune · %40 · seed 2</title></rect><rect x="348" y="74" width="28" height="28" rx="4" fill="#f47230"><title>frozen_linear · %40 · seed 0</title></rect><rect x="380" y="74" width="28" height="28" rx="4" fill="#f47230"><title>frozen_linear · %40 · seed 1</title></rect><rect x="412" y="74" width="28" height="28" rx="4" fill="#f47230"><title>frozen_linear · %40 · seed 2</title></rect><rect x="348" y="112" width="28" height="28" rx="4" fill="#00b894"><title>TF-IDF · %40 · seed 0</title></rect><rect x="380" y="112" width="28" height="28" rx="4" fill="#00b894"><title>TF-IDF · %40 · seed 1</title></rect><rect x="412" y="112" width="28" height="28" rx="4" fill="#00b894"><title>TF-IDF · %40 · seed 2</title></rect><text x="362.0" y="156.0" font-size="13" fill="#666666" font-weight="400" text-anchor="middle">0</text><text x="394.0" y="156.0" font-size="13" fill="#666666" font-weight="400" text-anchor="middle">1</text><text x="426.0" y="156.0" font-size="13" fill="#666666" font-weight="400" text-anchor="middle">2</text><text x="506.0" y="22.0" font-size="15" fill="#191919" font-weight="700" text-anchor="middle">gürültü %60</text><rect x="460" y="36" width="28" height="28" rx="4" fill="#257de0"><title>finetune · %60 · seed 0</title></rect><rect x="492" y="36" width="28" height="28" rx="4" fill="#257de0"><title>finetune · %60 · seed 1</title></rect><rect x="524" y="36" width="28" height="28" rx="4" fill="#257de0"><title>finetune · %60 · seed 2</title></rect><rect x="460" y="74" width="28" height="28" rx="4" fill="#f47230"><title>frozen_linear · %60 · seed 0</title></rect><rect x="492" y="74" width="28" height="28" rx="4" fill="#f47230"><title>frozen_linear · %60 · seed 1</title></rect><rect x="524" y="74" width="28" height="28" rx="4" fill="#f47230"><title>frozen_linear · %60 · seed 2</title></rect><rect x="460" y="112" width="28" height="28" rx="4" fill="#00b894"><title>TF-IDF · %60 · seed 0</title></rect><rect x="492" y="112" width="28" height="28" rx="4" fill="#00b894"><title>TF-IDF · %60 · seed 1</title></rect><rect x="524" y="112" width="28" height="28" rx="4" fill="#00b894"><title>TF-IDF · %60 · seed 2</title></rect><text x="474.0" y="156.0" font-size="13" fill="#666666" font-weight="400" text-anchor="middle">0</text><text x="506.0" y="156.0" font-size="13" fill="#666666" font-weight="400" text-anchor="middle">1</text><text x="538.0" y="156.0" font-size="13" fill="#666666" font-weight="400" text-anchor="middle">2</text><text x="112.0" y="55.0" font-size="15" fill="#191919" font-weight="600" text-anchor="end">finetune</text><text x="112.0" y="93.0" font-size="15" fill="#191919" font-weight="600" text-anchor="end">frozen_linear</text><text x="112.0" y="131.0" font-size="15" fill="#191919" font-weight="600" text-anchor="end">TF-IDF</text><text x="112.0" y="156.0" font-size="13" fill="#666666" font-weight="400" text-anchor="end">seed</text></svg></div>
+    <p class="mut" style="margin-top:8px">Her hücre bir koşu. Seed gürültünün <i>hangi</i> örneklere düştüğünü, başlangıç ağırlıklarını ve veri sırasını belirler. 10 bin alt örnek ve bölme sabit.</p>
+  </div>
+  <div>
+    <ol class="steps">
+      <li><b>8 epoch eğit.</b> Her epoch sonunda <i>gürültülü val F1</i> ve <i>temiz test F1</i> loglanır.</li>
+      <li><b>ED epoch'unu ve G'yi</b> bu loglardan sonradan oku (tanımlar: Öneri slaytı; eşitlikte en erken epoch).</li>
+      <li><b>Hipotezi iki yolla sına:</b> ① her seed'de G'ye gürültüye karşı doğru uydur (eğim); ② her seed'de ΔG = G<sub>ft</sub> − G<sub>frozen</sub> işareti.</li>
+    </ol>
+    <p class="mut">Neden post-hoc? Öğrenme oranı sabit, çizelge yok → tek yörüngenin iki noktası karşılaştırılır. Donanım: RTX 2080 SUPER; bir ince ayar koşusu ≈163 sn; tüm deney ≈35 dk.</p>
+  </div>
+</div></div><div class="notes"><b>(0:45)</b> Seed'ler yalnızca gürültüyü ve başlangıcı değiştirir; 10k alt örnek ve bölme sabit — bu bir sınırlılık. Biten koşu atlanır, deney kaldığı yerden devam eder; bu, gerçek bir elektrik kesintisinde kullanıldı. Geçiş cümlesi: <i>"Problem, öneri ve yöntem anlatıldı; şimdi sonuçlar."</i></div></section>
+<section class="slide " id="s9"><header><div class="kicker"><i></i>Sonuçlar · F1</div><h2>ED olmadan ince ayar gürültüde çöküyor; ED ile her düzeyde en iyi model</h2></header><div class="body">
+<div class="keys top"><span class="key"><i style="background:#257de0"></i>finetune</span><span class="key"><i style="background:#f47230"></i>frozen_linear</span><span class="key"><i style="background:#00b894"></i>TF-IDF</span><span class="mut sm">Temiz test makro-F1 · çizgi = 3 seed ortalaması, dikey çubuk = seed min–maks</span></div>
+<div class="figbox wide"><svg viewBox="0 0 1136 350" width="1136" height="350" role="img" aria-label="Gürültü oranına göre temiz test F1: solda ED yok, sağda ED ile" xmlns="http://www.w3.org/2000/svg"><text x="50.0" y="28.0" font-size="17" fill="#191919" font-weight="700" text-anchor="start">Son epoch (ED yok)</text><line x1="50" x2="450" y1="290.0" y2="290.0" stroke="#e7e7e7" stroke-width="1"/><text x="42" y="295.0" text-anchor="end" font-size="14" fill="#666666">0,4</text><line x1="50" x2="450" y1="244.9" y2="244.9" stroke="#e7e7e7" stroke-width="1"/><text x="42" y="249.9" text-anchor="end" font-size="14" fill="#666666">0,5</text><line x1="50" x2="450" y1="199.8" y2="199.8" stroke="#e7e7e7" stroke-width="1"/><text x="42" y="204.8" text-anchor="end" font-size="14" fill="#666666">0,6</text><line x1="50" x2="450" y1="154.7" y2="154.7" stroke="#e7e7e7" stroke-width="1"/><text x="42" y="159.7" text-anchor="end" font-size="14" fill="#666666">0,7</text><line x1="50" x2="450" y1="109.6" y2="109.6" stroke="#e7e7e7" stroke-width="1"/><text x="42" y="114.6" text-anchor="end" font-size="14" fill="#666666">0,8</text><line x1="50" x2="450" y1="64.5" y2="64.5" stroke="#e7e7e7" stroke-width="1"/><text x="42" y="69.5" text-anchor="end" font-size="14" fill="#666666">0,9</text><line x1="50" x2="450" y1="290" y2="290" stroke="#c2c2c2" stroke-width="1"/><text x="83.3" y="314" text-anchor="middle" font-size="14" fill="#666666">%0</text><text x="194.4" y="314" text-anchor="middle" font-size="14" fill="#666666">%20</text><text x="305.6" y="314" text-anchor="middle" font-size="14" fill="#666666">%40</text><text x="416.7" y="314" text-anchor="middle" font-size="14" fill="#666666">%60</text><line x1="83.3" x2="83.3" y1="74.4" y2="74.4" stroke="#00b894" stroke-width="2" stroke-opacity=".55"/><line x1="194.4" x2="194.4" y1="81.5" y2="78.2" stroke="#00b894" stroke-width="2" stroke-opacity=".55"/><line x1="305.6" x2="305.6" y1="103.8" y2="98.3" stroke="#00b894" stroke-width="2" stroke-opacity=".55"/><line x1="416.7" x2="416.7" y1="197.2" y2="193.1" stroke="#00b894" stroke-width="2" stroke-opacity=".55"/><polyline points="83.3,74.4 194.4,80.1 305.6,101.2 416.7,194.7" fill="none" stroke="#00b894" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="83.3" cy="74.4" r="5" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>TF-IDF · gürültü %0 · F1 0,878 (seed aralığı 0,878–0,878)</title></circle><circle cx="194.4" cy="80.1" r="5" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>TF-IDF · gürültü %20 · F1 0,866 (seed aralığı 0,862–0,870)</title></circle><circle cx="305.6" cy="101.2" r="5" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>TF-IDF · gürültü %40 · F1 0,819 (seed aralığı 0,813–0,825)</title></circle><circle cx="416.7" cy="194.7" r="5" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>TF-IDF · gürültü %60 · F1 0,611 (seed aralığı 0,606–0,615)</title></circle><line x1="83.3" x2="83.3" y1="67.4" y2="66.9" stroke="#f47230" stroke-width="2" stroke-opacity=".55"/><line x1="194.4" x2="194.4" y1="72.6" y2="69.5" stroke="#f47230" stroke-width="2" stroke-opacity=".55"/><line x1="305.6" x2="305.6" y1="87.1" y2="76.9" stroke="#f47230" stroke-width="2" stroke-opacity=".55"/><line x1="416.7" x2="416.7" y1="146.5" y2="113.5" stroke="#f47230" stroke-width="2" stroke-opacity=".55"/><polyline points="83.3,67.2 194.4,70.8 305.6,81.4 416.7,124.8" fill="none" stroke="#f47230" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="83.3" cy="67.2" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>frozen_linear · gürültü %0 · F1 0,894 (seed aralığı 0,894–0,895)</title></circle><circle cx="194.4" cy="70.8" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>frozen_linear · gürültü %20 · F1 0,886 (seed aralığı 0,882–0,889)</title></circle><circle cx="305.6" cy="81.4" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>frozen_linear · gürültü %40 · F1 0,863 (seed aralığı 0,850–0,873)</title></circle><circle cx="416.7" cy="124.8" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>frozen_linear · gürültü %60 · F1 0,766 (seed aralığı 0,718–0,791)</title></circle><line x1="83.3" x2="83.3" y1="65.0" y2="58.6" stroke="#257de0" stroke-width="2" stroke-opacity=".55"/><line x1="194.4" x2="194.4" y1="104.0" y2="101.0" stroke="#257de0" stroke-width="2" stroke-opacity=".55"/><line x1="305.6" x2="305.6" y1="218.7" y2="183.9" stroke="#257de0" stroke-width="2" stroke-opacity=".55"/><line x1="416.7" x2="416.7" y1="277.1" y2="254.7" stroke="#257de0" stroke-width="2" stroke-opacity=".55"/><polyline points="83.3,61.0 194.4,102.2 305.6,198.2 416.7,268.7" fill="none" stroke="#257de0" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="83.3" cy="61.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>finetune · gürültü %0 · F1 0,908 (seed aralığı 0,899–0,913)</title></circle><circle cx="194.4" cy="102.2" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>finetune · gürültü %20 · F1 0,817 (seed aralığı 0,813–0,819)</title></circle><circle cx="305.6" cy="198.2" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>finetune · gürültü %40 · F1 0,604 (seed aralığı 0,558–0,635)</title></circle><circle cx="416.7" cy="268.7" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>finetune · gürültü %60 · F1 0,447 (seed aralığı 0,429–0,478)</title></circle><text x="432.7" y="129.8" font-size="16" fill="#191919" font-weight="700" text-anchor="start">0,766</text><text x="432.7" y="199.7" font-size="16" fill="#191919" font-weight="700" text-anchor="start">0,611</text><text x="432.7" y="273.7" font-size="16" fill="#191919" font-weight="700" text-anchor="start">0,447</text><text x="618.0" y="28.0" font-size="17" fill="#191919" font-weight="700" text-anchor="start">Erken durdurma ile (gürültülü val)</text><line x1="618" x2="1018" y1="290.0" y2="290.0" stroke="#e7e7e7" stroke-width="1"/><text x="610" y="295.0" text-anchor="end" font-size="14" fill="#666666">0,4</text><line x1="618" x2="1018" y1="244.9" y2="244.9" stroke="#e7e7e7" stroke-width="1"/><text x="610" y="249.9" text-anchor="end" font-size="14" fill="#666666">0,5</text><line x1="618" x2="1018" y1="199.8" y2="199.8" stroke="#e7e7e7" stroke-width="1"/><text x="610" y="204.8" text-anchor="end" font-size="14" fill="#666666">0,6</text><line x1="618" x2="1018" y1="154.7" y2="154.7" stroke="#e7e7e7" stroke-width="1"/><text x="610" y="159.7" text-anchor="end" font-size="14" fill="#666666">0,7</text><line x1="618" x2="1018" y1="109.6" y2="109.6" stroke="#e7e7e7" stroke-width="1"/><text x="610" y="114.6" text-anchor="end" font-size="14" fill="#666666">0,8</text><line x1="618" x2="1018" y1="64.5" y2="64.5" stroke="#e7e7e7" stroke-width="1"/><text x="610" y="69.5" text-anchor="end" font-size="14" fill="#666666">0,9</text><line x1="618" x2="1018" y1="290" y2="290" stroke="#c2c2c2" stroke-width="1"/><text x="651.3" y="314" text-anchor="middle" font-size="14" fill="#666666">%0</text><text x="762.4" y="314" text-anchor="middle" font-size="14" fill="#666666">%20</text><text x="873.6" y="314" text-anchor="middle" font-size="14" fill="#666666">%40</text><text x="984.7" y="314" text-anchor="middle" font-size="14" fill="#666666">%60</text><line x1="651.3" x2="651.3" y1="74.4" y2="74.4" stroke="#00b894" stroke-width="2" stroke-opacity=".55"/><line x1="762.4" x2="762.4" y1="81.5" y2="78.2" stroke="#00b894" stroke-width="2" stroke-opacity=".55"/><line x1="873.6" x2="873.6" y1="103.8" y2="98.3" stroke="#00b894" stroke-width="2" stroke-opacity=".55"/><line x1="984.7" x2="984.7" y1="197.2" y2="193.1" stroke="#00b894" stroke-width="2" stroke-opacity=".55"/><polyline points="651.3,74.4 762.4,80.1 873.6,101.2 984.7,194.7" fill="none" stroke="#00b894" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="651.3" cy="74.4" r="5" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>TF-IDF · gürültü %0 · F1 0,878 (seed aralığı 0,878–0,878)</title></circle><circle cx="762.4" cy="80.1" r="5" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>TF-IDF · gürültü %20 · F1 0,866 (seed aralığı 0,862–0,870)</title></circle><circle cx="873.6" cy="101.2" r="5" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>TF-IDF · gürültü %40 · F1 0,819 (seed aralığı 0,813–0,825)</title></circle><circle cx="984.7" cy="194.7" r="5" fill="#00b894" stroke="#ffffff" stroke-width="2"><title>TF-IDF · gürültü %60 · F1 0,611 (seed aralığı 0,606–0,615)</title></circle><line x1="651.3" x2="651.3" y1="67.3" y2="66.9" stroke="#f47230" stroke-width="2" stroke-opacity=".55"/><line x1="762.4" x2="762.4" y1="69.0" y2="67.2" stroke="#f47230" stroke-width="2" stroke-opacity=".55"/><line x1="873.6" x2="873.6" y1="74.9" y2="71.9" stroke="#f47230" stroke-width="2" stroke-opacity=".55"/><line x1="984.7" x2="984.7" y1="107.1" y2="93.1" stroke="#f47230" stroke-width="2" stroke-opacity=".55"/><polyline points="651.3,67.1 762.4,68.1 873.6,73.5 984.7,102.3" fill="none" stroke="#f47230" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="651.3" cy="67.1" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>frozen_linear · gürültü %0 · F1 0,894 (seed aralığı 0,894–0,895)</title></circle><circle cx="762.4" cy="68.1" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>frozen_linear · gürültü %20 · F1 0,892 (seed aralığı 0,890–0,894)</title></circle><circle cx="873.6" cy="73.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>frozen_linear · gürültü %40 · F1 0,880 (seed aralığı 0,877–0,884)</title></circle><circle cx="984.7" cy="102.3" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>frozen_linear · gürültü %60 · F1 0,816 (seed aralığı 0,806–0,837)</title></circle><line x1="651.3" x2="651.3" y1="59.7" y2="57.7" stroke="#257de0" stroke-width="2" stroke-opacity=".55"/><line x1="762.4" x2="762.4" y1="66.4" y2="62.6" stroke="#257de0" stroke-width="2" stroke-opacity=".55"/><line x1="873.6" x2="873.6" y1="68.1" y2="66.8" stroke="#257de0" stroke-width="2" stroke-opacity=".55"/><line x1="984.7" x2="984.7" y1="95.3" y2="81.2" stroke="#257de0" stroke-width="2" stroke-opacity=".55"/><polyline points="651.3,58.8 762.4,64.0 873.6,67.5 984.7,87.6" fill="none" stroke="#257de0" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="651.3" cy="58.8" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>finetune · gürültü %0 · F1 0,913 (seed aralığı 0,911–0,915)</title></circle><circle cx="762.4" cy="64.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>finetune · gürültü %20 · F1 0,901 (seed aralığı 0,896–0,904)</title></circle><circle cx="873.6" cy="67.5" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>finetune · gürültü %40 · F1 0,893 (seed aralığı 0,892–0,895)</title></circle><circle cx="984.7" cy="87.6" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>finetune · gürültü %60 · F1 0,849 (seed aralığı 0,832–0,863)</title></circle><text x="1000.7" y="91.5" font-size="16" fill="#191919" font-weight="700" text-anchor="start">0,849</text><text x="1000.7" y="108.5" font-size="16" fill="#191919" font-weight="700" text-anchor="start">0,816</text><text x="1000.7" y="199.7" font-size="16" fill="#191919" font-weight="700" text-anchor="start">0,611</text></svg></div>
+<ul class="small tight">
+  <li><b>ED yok:</b> ince ayar %20'de zaten frozen'ın altında (0,817 vs 0,886); %60'ta 0,447 ile <b>TF-IDF'in bile altında</b> (0,611).</li>
+  <li><b>ED ile:</b> ince ayar %20/40/60'ta 0,901 / 0,893 / 0,849 → frozen'ın (0,892 / 0,880 / 0,816) üstünde. Frozen'ın 'dayanıklılığı' yalnızca son epoch karşılaştırmasının sonucu.</li>
+</ul></div><div class="notes"><b>(1:15)</b> Soldaki panel ED'siz (son epoch). İnce ayarın çizgisi dik düşüyor: %60'ta 0,447, TF-IDF'in bile altında. Sağdaki panelde ED ile aynı model her gürültü düzeyinde en üstte. Mesaj: dondurulmuş modelin avantajı ED olmadan karşılaştırmanın yan ürünü. Pratik tavsiye: gürültülü veride ince ayarı ED'siz kullanma. Çubuklar seed aralığı; ED'li ince ayarda çok dar.</div></section>
+<section class="slide " id="s10"><header><div class="kicker"><i></i>Sonuçlar · G ve hipotez</div><h2>G ince ayarda gürültüyle hızla büyüyor, frozen'da neredeyse sabit</h2></header><div class="body">
+<div class="cols2" style="align-items:flex-start">
+  <div class="figbox">
+    <div class="fig-t">ED kazancı G (3 seed ortalaması; noktalar = tek tek seed'ler)</div>
+    <svg viewBox="0 0 600 330" width="600" height="330" role="img" aria-label="ED kazancı G&#x27;nin gürültüye göre değişimi" xmlns="http://www.w3.org/2000/svg"><line x1="56" x2="436" y1="276.0" y2="276.0" stroke="#e7e7e7" stroke-width="1"/><text x="48" y="281.0" text-anchor="end" font-size="14" fill="#666666">0,0</text><line x1="56" x2="436" y1="223.6" y2="223.6" stroke="#e7e7e7" stroke-width="1"/><text x="48" y="228.6" text-anchor="end" font-size="14" fill="#666666">0,1</text><line x1="56" x2="436" y1="171.2" y2="171.2" stroke="#e7e7e7" stroke-width="1"/><text x="48" y="176.2" text-anchor="end" font-size="14" fill="#666666">0,2</text><line x1="56" x2="436" y1="118.8" y2="118.8" stroke="#e7e7e7" stroke-width="1"/><text x="48" y="123.8" text-anchor="end" font-size="14" fill="#666666">0,3</text><line x1="56" x2="436" y1="66.4" y2="66.4" stroke="#e7e7e7" stroke-width="1"/><text x="48" y="71.4" text-anchor="end" font-size="14" fill="#666666">0,4</text><line x1="56" x2="436" y1="14.0" y2="14.0" stroke="#e7e7e7" stroke-width="1"/><text x="48" y="19.0" text-anchor="end" font-size="14" fill="#666666">0,5</text><line x1="56" x2="436" y1="276" y2="276" stroke="#c2c2c2" stroke-width="1"/><text x="87.7" y="300" text-anchor="middle" font-size="14" fill="#666666">%0</text><text x="193.2" y="300" text-anchor="middle" font-size="14" fill="#666666">%20</text><text x="298.8" y="300" text-anchor="middle" font-size="14" fill="#666666">%40</text><text x="404.3" y="300" text-anchor="middle" font-size="14" fill="#666666">%60</text><polyline points="87.7,275.9 193.2,273.0 298.8,266.8 404.3,249.9" fill="none" stroke="#f47230" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="78.7" cy="276.0" r="3.2" fill="#f47230" fill-opacity=".55" stroke="#ffffff" stroke-width="1.2"><title>frozen_linear · %0 · seed 0: G=0,000</title></circle><circle cx="87.7" cy="275.6" r="3.2" fill="#f47230" fill-opacity=".55" stroke="#ffffff" stroke-width="1.2"><title>frozen_linear · %0 · seed 1: G=0,001</title></circle><circle cx="96.7" cy="276.0" r="3.2" fill="#f47230" fill-opacity=".55" stroke="#ffffff" stroke-width="1.2"><title>frozen_linear · %0 · seed 2: G=0,000</title></circle><circle cx="184.2" cy="275.4" r="3.2" fill="#f47230" fill-opacity=".55" stroke="#ffffff" stroke-width="1.2"><title>frozen_linear · %20 · seed 0: G=0,001</title></circle><circle cx="193.2" cy="271.0" r="3.2" fill="#f47230" fill-opacity=".55" stroke="#ffffff" stroke-width="1.2"><title>frozen_linear · %20 · seed 1: G=0,010</title></circle><circle cx="202.2" cy="272.5" r="3.2" fill="#f47230" fill-opacity=".55" stroke="#ffffff" stroke-width="1.2"><title>frozen_linear · %20 · seed 2: G=0,007</title></circle><circle cx="289.8" cy="261.8" r="3.2" fill="#f47230" fill-opacity=".55" stroke="#ffffff" stroke-width="1.2"><title>frozen_linear · %40 · seed 0: G=0,027</title></circle><circle cx="298.8" cy="266.4" r="3.2" fill="#f47230" fill-opacity=".55" stroke="#ffffff" stroke-width="1.2"><title>frozen_linear · %40 · seed 1: G=0,018</title></circle><circle cx="307.8" cy="272.3" r="3.2" fill="#f47230" fill-opacity=".55" stroke="#ffffff" stroke-width="1.2"><title>frozen_linear · %40 · seed 2: G=0,007</title></circle><circle cx="395.3" cy="229.9" r="3.2" fill="#f47230" fill-opacity=".55" stroke="#ffffff" stroke-width="1.2"><title>frozen_linear · %60 · seed 0: G=0,088</title></circle><circle cx="404.3" cy="267.6" r="3.2" fill="#f47230" fill-opacity=".55" stroke="#ffffff" stroke-width="1.2"><title>frozen_linear · %60 · seed 1: G=0,016</title></circle><circle cx="413.3" cy="252.2" r="3.2" fill="#f47230" fill-opacity=".55" stroke="#ffffff" stroke-width="1.2"><title>frozen_linear · %60 · seed 2: G=0,045</title></circle><circle cx="87.7" cy="275.9" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>frozen_linear · gürültü %0 · ortalama G 0,000</title></circle><circle cx="193.2" cy="273.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>frozen_linear · gürültü %20 · ortalama G 0,006</title></circle><circle cx="298.8" cy="266.8" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>frozen_linear · gürültü %40 · ortalama G 0,018</title></circle><circle cx="404.3" cy="249.9" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>frozen_linear · gürültü %60 · ortalama G 0,050</title></circle><rect x="434.3" y="237.9" width="16" height="4" rx="2" fill="#f47230"/><text x="456.3" y="245.9" font-size="15" fill="#191919" font-weight="600" text-anchor="start">frozen_linear</text><text x="456.3" y="264.9" font-size="15" fill="#666666" font-weight="400" text-anchor="start">G = 0,050</text><polyline points="87.7,273.4 193.2,231.6 298.8,124.1 404.3,65.5" fill="none" stroke="#257de0" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="78.7" cy="274.1" r="3.2" fill="#257de0" fill-opacity=".55" stroke="#ffffff" stroke-width="1.2"><title>finetune · %0 · seed 0: G=0,004</title></circle><circle cx="87.7" cy="268.9" r="3.2" fill="#257de0" fill-opacity=".55" stroke="#ffffff" stroke-width="1.2"><title>finetune · %0 · seed 1: G=0,014</title></circle><circle cx="96.7" cy="277.2" r="3.2" fill="#257de0" fill-opacity=".55" stroke="#ffffff" stroke-width="1.2"><title>finetune · %0 · seed 2: G=-0,002</title></circle><circle cx="184.2" cy="231.1" r="3.2" fill="#257de0" fill-opacity=".55" stroke="#ffffff" stroke-width="1.2"><title>finetune · %20 · seed 0: G=0,086</title></circle><circle cx="193.2" cy="232.3" r="3.2" fill="#257de0" fill-opacity=".55" stroke="#ffffff" stroke-width="1.2"><title>finetune · %20 · seed 1: G=0,083</title></circle><circle cx="202.2" cy="231.4" r="3.2" fill="#257de0" fill-opacity=".55" stroke="#ffffff" stroke-width="1.2"><title>finetune · %20 · seed 2: G=0,085</title></circle><circle cx="289.8" cy="100.4" r="3.2" fill="#257de0" fill-opacity=".55" stroke="#ffffff" stroke-width="1.2"><title>finetune · %40 · seed 0: G=0,335</title></circle><circle cx="298.8" cy="131.9" r="3.2" fill="#257de0" fill-opacity=".55" stroke="#ffffff" stroke-width="1.2"><title>finetune · %40 · seed 1: G=0,275</title></circle><circle cx="307.8" cy="139.9" r="3.2" fill="#257de0" fill-opacity=".55" stroke="#ffffff" stroke-width="1.2"><title>finetune · %40 · seed 2: G=0,260</title></circle><circle cx="395.3" cy="51.7" r="3.2" fill="#257de0" fill-opacity=".55" stroke="#ffffff" stroke-width="1.2"><title>finetune · %60 · seed 0: G=0,428</title></circle><circle cx="404.3" cy="90.7" r="3.2" fill="#257de0" fill-opacity=".55" stroke="#ffffff" stroke-width="1.2"><title>finetune · %60 · seed 1: G=0,354</title></circle><circle cx="413.3" cy="54.2" r="3.2" fill="#257de0" fill-opacity=".55" stroke="#ffffff" stroke-width="1.2"><title>finetune · %60 · seed 2: G=0,423</title></circle><circle cx="87.7" cy="273.4" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>finetune · gürültü %0 · ortalama G 0,005</title></circle><circle cx="193.2" cy="231.6" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>finetune · gürültü %20 · ortalama G 0,085</title></circle><circle cx="298.8" cy="124.1" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>finetune · gürültü %40 · ortalama G 0,290</title></circle><circle cx="404.3" cy="65.5" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>finetune · gürültü %60 · ortalama G 0,402</title></circle><rect x="434.3" y="53.5" width="16" height="4" rx="2" fill="#257de0"/><text x="456.3" y="61.5" font-size="15" fill="#191919" font-weight="600" text-anchor="start">finetune</text><text x="456.3" y="80.5" font-size="15" fill="#666666" font-weight="400" text-anchor="start">G = 0,402</text><text x="14.0" y="150.0" font-size="16" fill="#666666" font-weight="700" text-anchor="start">G</text></svg>
+  </div>
+  <div>
+    <table class="t"><tr><th>Gürültü</th><th>G finetune</th><th>G frozen</th></tr><tr><td>%0</td><td class='b'>0,005</td><td>0,000</td></tr><tr><td>%20</td><td class='b'>0,085</td><td>0,006</td></tr><tr><td>%40</td><td class='b'>0,290</td><td>0,018</td></tr><tr><td>%60</td><td class='b'>0,402</td><td>0,050</td></tr></table>
+    <div class="tiles two">
+      <div class="tile sm"><div class="tv">≈0,070</div><div class="tl">finetune eğimi</div><div class="ts">her 10 puan gürültü başına G artışı</div></div>
+      <div class="tile sm"><div class="tv">≈0,008</div><div class="tl">frozen eğimi</div><div class="ts">aralık 0,0027–0,0145</div></div>
+    </div>
+    <p class="mut">ΔG = G<sub>ft</sub> − G<sub>frozen</sub> &gt; 0: <b>gürültülü 9 hücrenin (%20/40/60 × 3 seed) 9'unda</b> (0,07–0,38). Her finetune eğimi her frozen eğiminden büyük. %60'ta frozen'ın seed'leri tutarsız → büyüklüğü belirsiz, yönü değil.</p>
+  </div>
+</div></div><div class="notes"><b>(1:15)</b> G'nin gürültüyle artış hızı hipotezin tam ölçütü: ince ayarda 10 puan gürültü başına ≈0,070, frozen'da ≈0,008. Noktalar tek tek seed'ler; üçü de aynı yönde. %0 gürültüde iki model ayırt edilemiyor, beklendiği gibi (G≈0). %60'ta frozen seed'leri 0,016–0,088 arasında dağılıyor → büyüklük belirsiz. Seed bazında tam tablo raporda (Tablo III).</div></section>
+<section class="slide " id="s11"><header><div class="kicker"><i></i>Sonuçlar · Epoch eğrileri</div><h2>Çöküş ilk 1–2 epoch'tan sonra başlıyor; frozen'da eğriler neredeyse düz</h2></header><div class="body">
+<div class="keys top"><span class="key"><i style="background:#257de0"></i>finetune</span><span class="key"><i style="background:#f47230"></i>frozen_linear</span><span class="key"><i class="dash"></i>TF-IDF (son sonuç)</span><span class="mut sm">Temiz test F1 · çizgi = 3 seed ortalaması, bant = seed min–maks</span></div>
+<div class="figbox wide"><svg viewBox="0 0 1136 340" width="1136" height="340" role="img" aria-label="Epoch başına temiz test F1, dört gürültü düzeyi" xmlns="http://www.w3.org/2000/svg"><text x="44.0" y="22.0" font-size="17" fill="#191919" font-weight="700" text-anchor="start">Gürültü %0</text><line x1="44" x2="268" y1="284.0" y2="284.0" stroke="#e7e7e7" stroke-width="1"/><text x="36" y="289.0" text-anchor="end" font-size="14" fill="#666666">0,3</text><line x1="44" x2="268" y1="246.5" y2="246.5" stroke="#e7e7e7" stroke-width="1"/><text x="36" y="251.5" text-anchor="end" font-size="14" fill="#666666">0,4</text><line x1="44" x2="268" y1="208.9" y2="208.9" stroke="#e7e7e7" stroke-width="1"/><text x="36" y="213.9" text-anchor="end" font-size="14" fill="#666666">0,5</text><line x1="44" x2="268" y1="171.4" y2="171.4" stroke="#e7e7e7" stroke-width="1"/><text x="36" y="176.4" text-anchor="end" font-size="14" fill="#666666">0,6</text><line x1="44" x2="268" y1="133.8" y2="133.8" stroke="#e7e7e7" stroke-width="1"/><text x="36" y="138.8" text-anchor="end" font-size="14" fill="#666666">0,7</text><line x1="44" x2="268" y1="96.3" y2="96.3" stroke="#e7e7e7" stroke-width="1"/><text x="36" y="101.3" text-anchor="end" font-size="14" fill="#666666">0,8</text><line x1="44" x2="268" y1="58.8" y2="58.8" stroke="#e7e7e7" stroke-width="1"/><text x="36" y="63.8" text-anchor="end" font-size="14" fill="#666666">0,9</text><line x1="44" x2="268" y1="284" y2="284" stroke="#c2c2c2" stroke-width="1"/><text x="84.2" y="308" text-anchor="middle" font-size="14" fill="#666666">2</text><text x="141.6" y="308" text-anchor="middle" font-size="14" fill="#666666">4</text><text x="199.1" y="308" text-anchor="middle" font-size="14" fill="#666666">6</text><text x="256.5" y="308" text-anchor="middle" font-size="14" fill="#666666">8</text><line x1="44" x2="268" y1="67.0" y2="67.0" stroke="#666666" stroke-width="1.5" stroke-dasharray="6 4"/><text x="50.0" y="84.0" font-size="13" fill="#666666" font-weight="600" text-anchor="start">TF-IDF</text><polygon points="55.5,64.5 84.2,62.3 112.9,60.7 141.6,60.8 170.4,59.7 199.1,60.1 227.8,60.4 256.5,60.8 256.5,61.1 227.8,61.1 199.1,60.4 170.4,60.8 141.6,63.3 112.9,63.4 84.2,63.0 55.5,65.3" fill="#f47230" fill-opacity="0.13"/><polyline points="55.5,64.8 84.2,62.5 112.9,62.4 141.6,61.9 170.4,60.4 199.1,60.3 227.8,60.8 256.5,61.0" fill="none" stroke="#f47230" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="256.5" cy="61.0" r="4.5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>frozen_linear · %0 · epoch 8: 0,894</title></circle><polygon points="55.5,54.7 84.2,54.9 112.9,53.6 141.6,53.7 170.4,52.1 199.1,53.1 227.8,54.0 256.5,53.8 256.5,59.1 227.8,55.3 199.1,55.0 170.4,55.4 141.6,59.6 112.9,54.1 84.2,55.6 55.5,60.9" fill="#257de0" fill-opacity="0.13"/><polyline points="55.5,57.6 84.2,55.2 112.9,53.8 141.6,55.9 170.4,54.2 199.1,54.0 227.8,54.6 256.5,55.8" fill="none" stroke="#257de0" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="256.5" cy="55.8" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>finetune · %0 · epoch 8: 0,908</title></circle><text x="258.5" y="45.8" font-size="14" fill="#191919" font-weight="700" text-anchor="end">0,908</text><text x="258.5" y="81.0" font-size="14" fill="#191919" font-weight="700" text-anchor="end">0,894</text><text x="156.0" y="324.0" font-size="14" fill="#666666" font-weight="400" text-anchor="middle">epoch</text><text x="328.0" y="22.0" font-size="17" fill="#191919" font-weight="700" text-anchor="start">Gürültü %20</text><line x1="328" x2="552" y1="284.0" y2="284.0" stroke="#e7e7e7" stroke-width="1"/><line x1="328" x2="552" y1="246.5" y2="246.5" stroke="#e7e7e7" stroke-width="1"/><line x1="328" x2="552" y1="208.9" y2="208.9" stroke="#e7e7e7" stroke-width="1"/><line x1="328" x2="552" y1="171.4" y2="171.4" stroke="#e7e7e7" stroke-width="1"/><line x1="328" x2="552" y1="133.8" y2="133.8" stroke="#e7e7e7" stroke-width="1"/><line x1="328" x2="552" y1="96.3" y2="96.3" stroke="#e7e7e7" stroke-width="1"/><line x1="328" x2="552" y1="58.8" y2="58.8" stroke="#e7e7e7" stroke-width="1"/><line x1="328" x2="552" y1="284" y2="284" stroke="#c2c2c2" stroke-width="1"/><text x="368.2" y="308" text-anchor="middle" font-size="14" fill="#666666">2</text><text x="425.6" y="308" text-anchor="middle" font-size="14" fill="#666666">4</text><text x="483.1" y="308" text-anchor="middle" font-size="14" fill="#666666">6</text><text x="540.5" y="308" text-anchor="middle" font-size="14" fill="#666666">8</text><line x1="328" x2="552" y1="71.7" y2="71.7" stroke="#666666" stroke-width="1.5" stroke-dasharray="6 4"/><text x="334.0" y="88.7" font-size="13" fill="#666666" font-weight="600" text-anchor="start">TF-IDF</text><polygon points="339.5,64.3 368.2,62.1 396.9,62.2 425.6,64.0 454.4,62.0 483.1,61.0 511.8,61.9 540.5,62.9 540.5,65.5 511.8,64.5 483.1,61.4 454.4,63.6 425.6,64.5 396.9,66.5 368.2,63.9 339.5,66.9" fill="#f47230" fill-opacity="0.13"/><polyline points="339.5,65.9 368.2,62.7 396.9,63.6 425.6,64.3 454.4,63.1 483.1,61.2 511.8,62.9 540.5,63.9" fill="none" stroke="#f47230" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="540.5" cy="63.9" r="4.5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>frozen_linear · %20 · epoch 8: 0,886</title></circle><polygon points="339.5,57.1 368.2,57.4 396.9,57.0 425.6,62.9 454.4,67.8 483.1,80.3 511.8,89.7 540.5,89.1 540.5,91.6 511.8,99.1 483.1,84.7 454.4,71.7 425.6,65.4 396.9,63.0 368.2,60.3 339.5,58.8" fill="#257de0" fill-opacity="0.13"/><polyline points="339.5,58.0 368.2,58.6 396.9,60.2 425.6,64.4 454.4,70.3 483.1,82.7 511.8,94.8 540.5,90.1" fill="none" stroke="#257de0" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="540.5" cy="90.1" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>finetune · %20 · epoch 8: 0,817</title></circle><text x="542.5" y="53.9" font-size="14" fill="#191919" font-weight="700" text-anchor="end">0,886</text><text x="542.5" y="110.1" font-size="14" fill="#191919" font-weight="700" text-anchor="end">0,817</text><text x="440.0" y="324.0" font-size="14" fill="#666666" font-weight="400" text-anchor="middle">epoch</text><text x="612.0" y="22.0" font-size="17" fill="#191919" font-weight="700" text-anchor="start">Gürültü %40</text><line x1="612" x2="836" y1="284.0" y2="284.0" stroke="#e7e7e7" stroke-width="1"/><line x1="612" x2="836" y1="246.5" y2="246.5" stroke="#e7e7e7" stroke-width="1"/><line x1="612" x2="836" y1="208.9" y2="208.9" stroke="#e7e7e7" stroke-width="1"/><line x1="612" x2="836" y1="171.4" y2="171.4" stroke="#e7e7e7" stroke-width="1"/><line x1="612" x2="836" y1="133.8" y2="133.8" stroke="#e7e7e7" stroke-width="1"/><line x1="612" x2="836" y1="96.3" y2="96.3" stroke="#e7e7e7" stroke-width="1"/><line x1="612" x2="836" y1="58.8" y2="58.8" stroke="#e7e7e7" stroke-width="1"/><line x1="612" x2="836" y1="284" y2="284" stroke="#c2c2c2" stroke-width="1"/><text x="652.2" y="308" text-anchor="middle" font-size="14" fill="#666666">2</text><text x="709.6" y="308" text-anchor="middle" font-size="14" fill="#666666">4</text><text x="767.1" y="308" text-anchor="middle" font-size="14" fill="#666666">6</text><text x="824.5" y="308" text-anchor="middle" font-size="14" fill="#666666">8</text><line x1="612" x2="836" y1="89.3" y2="89.3" stroke="#666666" stroke-width="1.5" stroke-dasharray="6 4"/><text x="618.0" y="106.3" font-size="13" fill="#666666" font-weight="600" text-anchor="start">TF-IDF</text><polygon points="623.5,66.7 652.2,64.9 680.9,66.4 709.6,67.5 738.4,67.0 767.1,67.4 795.8,70.6 824.5,69.1 824.5,77.6 795.8,71.1 767.1,69.7 738.4,74.4 709.6,69.9 680.9,70.5 652.2,72.7 623.5,68.7" fill="#f47230" fill-opacity="0.13"/><polyline points="623.5,67.9 652.2,67.7 680.9,68.3 709.6,69.1 738.4,70.9 767.1,68.3 795.8,70.9 824.5,72.8" fill="none" stroke="#f47230" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="824.5" cy="72.8" r="4.5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>frozen_linear · %40 · epoch 8: 0,863</title></circle><polygon points="623.5,60.6 652.2,60.5 680.9,69.3 709.6,87.8 738.4,118.9 767.1,132.0 795.8,170.0 824.5,158.1 824.5,187.1 795.8,173.3 767.1,156.7 738.4,140.3 709.6,95.6 680.9,71.1 652.2,67.1 623.5,62.5" fill="#257de0" fill-opacity="0.13"/><polyline points="623.5,61.5 652.2,63.1 680.9,69.9 709.6,90.5 738.4,126.1 767.1,140.5 795.8,171.1 824.5,170.1" fill="none" stroke="#257de0" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="824.5" cy="170.1" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>finetune · %40 · epoch 8: 0,604</title></circle><text x="826.5" y="62.8" font-size="14" fill="#191919" font-weight="700" text-anchor="end">0,863</text><text x="826.5" y="190.1" font-size="14" fill="#191919" font-weight="700" text-anchor="end">0,604</text><text x="724.0" y="324.0" font-size="14" fill="#666666" font-weight="400" text-anchor="middle">epoch</text><text x="896.0" y="22.0" font-size="17" fill="#191919" font-weight="700" text-anchor="start">Gürültü %60</text><line x1="896" x2="1120" y1="284.0" y2="284.0" stroke="#e7e7e7" stroke-width="1"/><line x1="896" x2="1120" y1="246.5" y2="246.5" stroke="#e7e7e7" stroke-width="1"/><line x1="896" x2="1120" y1="208.9" y2="208.9" stroke="#e7e7e7" stroke-width="1"/><line x1="896" x2="1120" y1="171.4" y2="171.4" stroke="#e7e7e7" stroke-width="1"/><line x1="896" x2="1120" y1="133.8" y2="133.8" stroke="#e7e7e7" stroke-width="1"/><line x1="896" x2="1120" y1="96.3" y2="96.3" stroke="#e7e7e7" stroke-width="1"/><line x1="896" x2="1120" y1="58.8" y2="58.8" stroke="#e7e7e7" stroke-width="1"/><line x1="896" x2="1120" y1="284" y2="284" stroke="#c2c2c2" stroke-width="1"/><text x="936.2" y="308" text-anchor="middle" font-size="14" fill="#666666">2</text><text x="993.6" y="308" text-anchor="middle" font-size="14" fill="#666666">4</text><text x="1051.1" y="308" text-anchor="middle" font-size="14" fill="#666666">6</text><text x="1108.5" y="308" text-anchor="middle" font-size="14" fill="#666666">8</text><line x1="896" x2="1120" y1="167.1" y2="167.1" stroke="#666666" stroke-width="1.5" stroke-dasharray="6 4"/><text x="902.0" y="184.1" font-size="13" fill="#666666" font-weight="600" text-anchor="start">TF-IDF</text><polygon points="907.5,82.5 936.2,93.5 964.9,94.2 993.6,90.1 1022.4,88.0 1051.1,94.0 1079.8,94.8 1108.5,99.6 1108.5,127.0 1079.8,105.8 1051.1,142.6 1022.4,109.2 993.6,125.0 964.9,114.0 936.2,119.3 907.5,89.4" fill="#f47230" fill-opacity="0.13"/><polyline points="907.5,87.0 936.2,102.7 964.9,104.8 993.6,112.1 1022.4,101.8 1051.1,117.5 1079.8,100.8 1108.5,108.9" fill="none" stroke="#f47230" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="1108.5" cy="108.9" r="4.5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>frozen_linear · %60 · epoch 8: 0,766</title></circle><polygon points="907.5,72.6 936.2,84.4 964.9,93.8 993.6,144.7 1022.4,210.3 1051.1,229.7 1079.8,231.0 1108.5,217.1 1108.5,235.7 1079.8,239.2 1051.1,243.1 1022.4,228.8 993.6,198.1 964.9,148.3 936.2,95.8 907.5,120.9" fill="#257de0" fill-opacity="0.13"/><polyline points="907.5,90.1 936.2,89.1 964.9,122.4 993.6,176.8 1022.4,222.0 1051.1,237.9 1079.8,234.0 1108.5,228.7" fill="none" stroke="#257de0" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="1108.5" cy="228.7" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>finetune · %60 · epoch 8: 0,447</title></circle><text x="1110.5" y="98.9" font-size="14" fill="#191919" font-weight="700" text-anchor="end">0,766</text><text x="1110.5" y="248.7" font-size="14" fill="#191919" font-weight="700" text-anchor="end">0,447</text><text x="1008.0" y="324.0" font-size="14" fill="#666666" font-weight="400" text-anchor="middle">epoch</text></svg></div>
+<ul class="small tight">
+  <li><b>finetune:</b> en iyi epoch (ED) gürültüsüzde ortalama 3,3; %20/40/60'ta <b>1,7 / 1,3 / 1,3</b>. Sonra temiz test F1 düşüyor; gürültü arttıkça dik.</li>
+  <li><b>frozen_linear:</b> ED epoch'u 7,7 / 6,7 / 3,7 / 3,3; çöküş yok, %60'ta eğri düşük ve seed'ler arası dalgalı.</li>
+</ul></div><div class="notes"><b>(0:30)</b> Soldan sağa gürültü artıyor. Mavi (ince ayar) %0'da tepede ve düz; %20'de epoch 1–2'den sonra düşüyor; %40 ve %60'ta çok dik. Turuncu (frozen) %0–40'ta neredeyse düz; %60'ta düşük ve dalgalı. Kesikli çizgi TF-IDF: %60'ta ince ayarın son epoch'u onun altına iniyor.</div></section>
+<section class="slide " id="s12"><header><div class="kicker"><i></i>Sonuçlar · Mekanizma</div><h2>Model önce doğru etiketi öğreniyor, sonra yanlış etiketi ezberliyor</h2></header><div class="body">
+<div class="cols2" style="align-items:flex-start">
+  <div class="figbox">
+    <div class="fig-t">finetune · %40 gürültü · çevrilmiş eğitim örnekleri</div>
+    <svg viewBox="0 0 540 330" width="540" height="330" role="img" aria-label="Çevrilmiş eğitim örneklerinde yanlış etikete uyum ve gerçek etikete doğruluk" xmlns="http://www.w3.org/2000/svg"><line x1="50" x2="350" y1="268.0" y2="268.0" stroke="#e7e7e7" stroke-width="1"/><text x="42" y="273.0" text-anchor="end" font-size="14" fill="#666666">%0</text><line x1="50" x2="350" y1="205.0" y2="205.0" stroke="#e7e7e7" stroke-width="1"/><text x="42" y="210.0" text-anchor="end" font-size="14" fill="#666666">%25</text><line x1="50" x2="350" y1="142.0" y2="142.0" stroke="#e7e7e7" stroke-width="1"/><text x="42" y="147.0" text-anchor="end" font-size="14" fill="#666666">%50</text><line x1="50" x2="350" y1="79.0" y2="79.0" stroke="#e7e7e7" stroke-width="1"/><text x="42" y="84.0" text-anchor="end" font-size="14" fill="#666666">%75</text><line x1="50" x2="350" y1="16.0" y2="16.0" stroke="#e7e7e7" stroke-width="1"/><text x="42" y="21.0" text-anchor="end" font-size="14" fill="#666666">%100</text><line x1="50" x2="350" y1="268" y2="268" stroke="#c2c2c2" stroke-width="1"/><text x="61.8" y="292" text-anchor="middle" font-size="14" fill="#666666">1</text><text x="101.3" y="292" text-anchor="middle" font-size="14" fill="#666666">2</text><text x="140.8" y="292" text-anchor="middle" font-size="14" fill="#666666">3</text><text x="180.3" y="292" text-anchor="middle" font-size="14" fill="#666666">4</text><text x="219.7" y="292" text-anchor="middle" font-size="14" fill="#666666">5</text><text x="259.2" y="292" text-anchor="middle" font-size="14" fill="#666666">6</text><text x="298.7" y="292" text-anchor="middle" font-size="14" fill="#666666">7</text><text x="338.2" y="292" text-anchor="middle" font-size="14" fill="#666666">8</text><polygon points="61.8,254.6 101.3,241.8 140.8,221.3 180.3,174.7 219.7,101.8 259.2,63.6 298.7,36.4 338.2,26.9 338.2,28.8 298.7,41.0 259.2,71.8 219.7,124.7 180.3,186.2 140.8,225.8 101.3,248.0 61.8,256.6" fill="#257de0" fill-opacity="0.13"/><polyline points="61.8,255.5 101.3,245.3 140.8,223.3 180.3,179.2 219.7,113.7 259.2,67.0 298.7,39.1 338.2,27.8" fill="none" stroke="#257de0" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><circle cx="61.8" cy="255.5" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>epoch 1 · yanlış etikete uyum: %4,9</title></circle><circle cx="101.3" cy="245.3" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>epoch 2 · yanlış etikete uyum: %9,0</title></circle><circle cx="140.8" cy="223.3" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>epoch 3 · yanlış etikete uyum: %17,8</title></circle><circle cx="180.3" cy="179.2" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>epoch 4 · yanlış etikete uyum: %35,2</title></circle><circle cx="219.7" cy="113.7" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>epoch 5 · yanlış etikete uyum: %61,2</title></circle><circle cx="259.2" cy="67.0" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>epoch 6 · yanlış etikete uyum: %79,8</title></circle><circle cx="298.7" cy="39.1" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>epoch 7 · yanlış etikete uyum: %90,8</title></circle><circle cx="338.2" cy="27.8" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>epoch 8 · yanlış etikete uyum: %95,3</title></circle><text x="354.2" y="25.8" font-size="20" fill="#191919" font-weight="800" text-anchor="start">%95</text><text x="354.2" y="44.8" font-size="14" fill="#666666" font-weight="400" text-anchor="start">yanlış etikete uyum</text><polygon points="61.8,44.2 101.3,52.5 140.8,76.6 180.3,124.7 219.7,189.8 259.2,237.1 298.7,260.4 338.2,264.5 338.2,266.1 298.7,263.9 259.2,248.5 219.7,218.2 180.3,139.5 140.8,80.8 101.3,62.8 61.8,47.6" fill="#666666" fill-opacity="0.13"/><polyline points="61.8,46.4 101.3,56.8 140.8,79.4 180.3,131.9 219.7,201.6 259.2,241.8 298.7,261.9 338.2,265.3" fill="none" stroke="#666666" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><circle cx="61.8" cy="46.4" r="4.5" fill="#666666" stroke="#ffffff" stroke-width="2"><title>epoch 1 · gerçek etikete doğruluk: %87,9</title></circle><circle cx="101.3" cy="56.8" r="4.5" fill="#666666" stroke="#ffffff" stroke-width="2"><title>epoch 2 · gerçek etikete doğruluk: %83,8</title></circle><circle cx="140.8" cy="79.4" r="4.5" fill="#666666" stroke="#ffffff" stroke-width="2"><title>epoch 3 · gerçek etikete doğruluk: %74,9</title></circle><circle cx="180.3" cy="131.9" r="4.5" fill="#666666" stroke="#ffffff" stroke-width="2"><title>epoch 4 · gerçek etikete doğruluk: %54,0</title></circle><circle cx="219.7" cy="201.6" r="4.5" fill="#666666" stroke="#ffffff" stroke-width="2"><title>epoch 5 · gerçek etikete doğruluk: %26,3</title></circle><circle cx="259.2" cy="241.8" r="4.5" fill="#666666" stroke="#ffffff" stroke-width="2"><title>epoch 6 · gerçek etikete doğruluk: %10,4</title></circle><circle cx="298.7" cy="261.9" r="4.5" fill="#666666" stroke="#ffffff" stroke-width="2"><title>epoch 7 · gerçek etikete doğruluk: %2,4</title></circle><circle cx="338.2" cy="265.3" r="4.5" fill="#666666" stroke="#ffffff" stroke-width="2"><title>epoch 8 · gerçek etikete doğruluk: %1,1</title></circle><text x="354.2" y="263.3" font-size="20" fill="#191919" font-weight="800" text-anchor="start">%1</text><text x="354.2" y="282.3" font-size="14" fill="#666666" font-weight="400" text-anchor="start">gerçek etikete doğruluk</text><text x="200.0" y="308.0" font-size="14" fill="#666666" font-weight="400" text-anchor="middle">epoch</text></svg>
+  </div>
+  <div class="figbox">
+    <div class="fig-t">Son epoch'ta yanlış etikete uyum</div>
+    <svg viewBox="0 0 500 330" width="500" height="330" role="img" aria-label="Son epoch&#x27;ta ezberleme oranı" xmlns="http://www.w3.org/2000/svg"><line x1="56" x2="476" y1="268.0" y2="268.0" stroke="#e7e7e7" stroke-width="1"/><text x="48" y="273.0" text-anchor="end" font-size="14" fill="#666666">%0</text><line x1="56" x2="476" y1="205.0" y2="205.0" stroke="#e7e7e7" stroke-width="1"/><text x="48" y="210.0" text-anchor="end" font-size="14" fill="#666666">%25</text><line x1="56" x2="476" y1="142.0" y2="142.0" stroke="#e7e7e7" stroke-width="1"/><text x="48" y="147.0" text-anchor="end" font-size="14" fill="#666666">%50</text><line x1="56" x2="476" y1="79.0" y2="79.0" stroke="#e7e7e7" stroke-width="1"/><text x="48" y="84.0" text-anchor="end" font-size="14" fill="#666666">%75</text><line x1="56" x2="476" y1="16.0" y2="16.0" stroke="#e7e7e7" stroke-width="1"/><text x="48" y="21.0" text-anchor="end" font-size="14" fill="#666666">%100</text><line x1="56" x2="476" y1="268" y2="268" stroke="#c2c2c2" stroke-width="1"/><path d="M86.5,268.0 V47.2 Q86.5,43.2 90.5,43.2 H120.5 Q124.5,43.2 124.5,47.2 V268.0 Z" fill="#257de0"><title>finetune · gürültü %20 · %89,2</title></path><text x="105.5" y="36.2" font-size="16" fill="#191919" font-weight="700" text-anchor="middle">%89</text><path d="M127.5,268.0 V260.6 Q127.5,256.6 131.5,256.6 H161.5 Q165.5,256.6 165.5,260.6 V268.0 Z" fill="#f47230"><title>frozen_linear · gürültü %20 · %4,5</title></path><text x="146.5" y="249.6" font-size="16" fill="#191919" font-weight="700" text-anchor="middle">%5</text><text x="126.0" y="292.0" font-size="15" fill="#666666" font-weight="400" text-anchor="middle">gürültü %20</text><path d="M226.5,268.0 V31.8 Q226.5,27.8 230.5,27.8 H260.5 Q264.5,27.8 264.5,31.8 V268.0 Z" fill="#257de0"><title>finetune · gürültü %40 · %95,3</title></path><text x="245.5" y="20.8" font-size="16" fill="#191919" font-weight="700" text-anchor="middle">%95</text><path d="M267.5,268.0 V258.2 Q267.5,254.2 271.5,254.2 H301.5 Q305.5,254.2 305.5,258.2 V268.0 Z" fill="#f47230"><title>frozen_linear · gürültü %40 · %5,5</title></path><text x="286.5" y="247.2" font-size="16" fill="#191919" font-weight="700" text-anchor="middle">%5</text><text x="266.0" y="292.0" font-size="15" fill="#666666" font-weight="400" text-anchor="middle">gürültü %40</text><path d="M366.5,268.0 V23.7 Q366.5,19.7 370.5,19.7 H400.5 Q404.5,19.7 404.5,23.7 V268.0 Z" fill="#257de0"><title>finetune · gürültü %60 · %98,5</title></path><text x="385.5" y="12.7" font-size="16" fill="#191919" font-weight="700" text-anchor="middle">%99</text><path d="M407.5,268.0 V245.5 Q407.5,241.5 411.5,241.5 H441.5 Q445.5,241.5 445.5,245.5 V268.0 Z" fill="#f47230"><title>frozen_linear · gürültü %60 · %10,5</title></path><text x="426.5" y="234.5" font-size="16" fill="#191919" font-weight="700" text-anchor="middle">%11</text><text x="406.0" y="292.0" font-size="15" fill="#666666" font-weight="400" text-anchor="middle">gürültü %60</text></svg>
+    <div class="keys"><span class="key"><i style="background:#257de0"></i>finetune</span><span class="key"><i style="background:#f47230"></i>frozen_linear</span></div>
+  </div>
+</div>
+<ul class="small tight">
+  <li>Çevrilmiş eğitim örneklerinde, epoch 1'de model <b>gerçek etikete %88</b> uyuyor, yanlışa yalnızca %5; epoch 8'de yanlışa <b>%95</b>, gerçeğe %1.</li>
+  <li>frozen_linear son epoch'ta yalnızca %5–%11 ezberliyor (%20–60 gürültü).</li>
+</ul></div><div class="notes"><b>(1:15)</b> Bu, 'ezberleme' kelimesini bir yoruma değil ölçüme dönüştürüyor. Eğitim kümesinde yalnızca çevrilmiş (yanlış etiketli) örneklere bakılıyor: model epoch 1'de bu örnekleri hâlâ gerçek etiketlerine göre doğru sınıflıyor (%88); sonra yavaş yavaş yanlış etikete kayıyor (%95). Mavi ve gri çizgi kesişiyor — tam da G'nin açıldığı yer. Frozen'da bu kayma neredeyse yok. Ölçüm eval modunda, her epoch sonunda, mechanism.csv'de. Neden sorulursa: frozen'da eğitilen parametre sayısı çok az; bu uyumlu bir açıklama ama neden ayrıştırılmadı.</div></section>
+<section class="slide vc" id="s13"><header><div class="kicker"><i></i>Sonuçlar · ED'nin seçim sinyali</div><h2>Temiz doğrulama etiketi gerekmiyor: gürültülü val ile seçim yeterli</h2></header><div class="body">
+<table class="t"><tr><th>Model</th><th>Gürültü</th><th>G (gürültülü val ile seçim)</th><th>G (temiz val ile seçim)</th><th>ED epoch'u (gürültülü)</th><th>ED epoch'u (temiz)</th></tr><tr><td>finetune</td><td>%20</td><td>0,085</td><td>0,085</td><td>1,7</td><td>1,7</td></tr><tr><td>finetune</td><td>%40</td><td>0,290</td><td>0,289</td><td>1,3</td><td>1,0</td></tr><tr><td>finetune</td><td>%60</td><td>0,402</td><td>0,402</td><td>1,3</td><td>1,3</td></tr><tr><td>frozen_linear</td><td>%20</td><td>0,006</td><td>0,006</td><td>6,7</td><td>6,7</td></tr><tr><td>frozen_linear</td><td>%40</td><td>0,018</td><td>0,018</td><td>3,7</td><td>2,3</td></tr><tr><td>frozen_linear</td><td>%60</td><td>0,050</td><td>0,059</td><td>3,3</td><td>2,3</td></tr></table>
+<div class="cols2" style="margin-top:14px">
+  <div class="callout"><b>Bulgu.</b> finetune'da G pratikte aynı; frozen'da fark en fazla 0,010. Temiz val etiketi olmasa da ED neredeyse aynı kazancı veriyor.</div>
+  <div class="callout warn"><b>Ders.</b> İlk tahmin 'gürültülü val seçimi ED'yi zayıflatır' idi; ölçüm bunu <b>yanlışladı</b> ve rapor düzeltildi. Yüksek gürültüde ED'li F1'in düşmesi, modelin gürültülü etiketlerden zaten daha az öğrenmesinden geliyor.</div>
+</div>
+<p class="mut">Literatürle uyumlu: Zhu vd. (2022) de gürültülü val ile ED'nin temiz val'e yakın sonuç verdiğini bildiriyor.</p></div><div class="notes"><b>(0:45)</b> Burada ilk tahminin veriyle düzeltildiği bir örnek var; bu saklanmıyor. Pratik anlam: elinde temiz doğrulama kümesi yoksa bile ED işe yarar. Bu analiz mechanism.csv'de: aynı seed'lerle iki sinirsel model yeniden koşuldu ve epoch hem gürültülü hem temiz val ile seçildi.</div></section>
+<section class="slide " id="s14"><header><div class="kicker"><i></i>Değerlendirme</div><h2>Hipotez destekleniyor; araştırma sorularının yanıtı ve açık kalanlar</h2></header><div class="body">
+<table class="t score">
+  <tr><th style="width:34%">Soru / iddia</th><th style="width:17%">Durum</th><th>Kanıt</th></tr>
+  <tr><td><b>Hipotez:</b> G, ince ayarda daha hızlı artar</td><td><span class="ok">Destekleniyor</span></td><td>Her seed'de ince ayarın eğimi daha büyük; ΔG &gt; 0, %20/40/60 gürültüde her seed'de (9/9)</td></tr>
+  <tr><td><b>AS (a):</b> temiz test başarısı</td><td><span class="ok">Yanıtlandı</span></td><td>ED yok: ince ayar en kırılgan; ED var: ince ayar her düzeyde en iyi</td></tr>
+  <tr><td><b>AS (b):</b> ED'ye bağımlılık</td><td><span class="ok">Yanıtlandı</span></td><td>İnce ayar gürültüyle ED'ye giderek bağımlı oluyor; frozen'da neredeyse bağımsız</td></tr>
+  <tr><td><b>Mekanizma:</b> ezberleme</td><td><span class="ok">Ölçüldü</span></td><td>İnce ayar önce gerçek etiketi öğrenip sonra yanlışı ezberliyor; frozen'da ezberleme düşük</td></tr>
+  <tr><td><b>ED için temiz val gerekli mi?</b></td><td><span class="ok">Gerekmiyor</span></td><td>Gürültülü val ile seçim, temiz val ile seçimle pratikte aynı G'yi veriyor</td></tr>
+  <tr><td><b>Başka veri / model / gürültü türü</b></td><td><span class="diff">Test edilmedi</span></td><td>Tek veri kümesi, tek gövde, yalnızca simetrik gürültü</td></tr>
+</table>
+<div class="callout" style="margin-top:14px"><b>Pratik çıkarım.</b> Gürültülü veride ince ayarı ED'siz kullanma; temiz doğrulama etiketi olmasa da gürültülü val ile ED yeterli.</div></div><div class="notes"><b>(1:00)</b> Hocanın 'ne ölçüde yanıtlandı' sorusunun cevabı bu tablo. Yön net ve tutarlı; büyüklük n=3 ile kaba. 'İspatlandı' değil, 'ampirik olarak desteklendi'. Rakamlar sonuç slaytlarında; burada yalnızca hükmü ver. Neden-sonuç sorulursa (neden frozen ezberlemiyor?): eğitilen parametre sayısı çok az, bu uyumlu bir açıklama; ancak optimizer, öğrenme oranı ve başlık farkı kontrol edilmedi; bu yüzden neden kanıtlanmış değil.</div></section>
+<section class="slide " id="s15"><header><div class="kicker"><i></i>Sınırlılıklar</div><h2>Sonuçlar bu düzenekte geçerli; her sınırlılığın bir sonraki adımı var</h2></header><div class="body">
+<div class="lims">
+  <div class="lim"><b>3 seed</b><p>n=3; güven aralığı yok. 10 bin alt örnek ve bölme sabit.</p><div class="nx">→ 5–10 seed, bootstrap güven aralığı, daha sık gürültü ızgarası</div></div>
+  <div class="lim"><b>Tek veri, tek gövde</b><p>AG News (4 sınıf, kolay) ve DistilBERT.</p><div class="nx">→ ikinci, daha zor / çok sınıflı veri kümesi; başka gövde (ör. BERT-base)</div></div>
+  <div class="lim"><b>Yalnızca simetrik gürültü</b><p>Gerçek gürültü sınıfa bağlıdır (ör. Business ↔ Sci/Tech).</p><div class="nx">→ asimetrik, sınıfa bağlı gürültü</div></div>
+  <div class="lim"><b>İki kolun ayarları aynı değil</b><p>AdamW 2e-5 + fp16 vs Adam 1e-3; başlık yapısı ve pooling farklı. Hiçbiri ayarlanmadı.</p><div class="nx">→ öğrenme oranı / optimizer taraması; başlıkların eşitlenmesi</div></div>
+  <div class="lim"><b>G eğitim bütçesine bağlı</b><p>8 epoch, çizelge yok. Çok kısa bütçede ince ayarın ezberleyecek zamanı olmayabilir.</p><div class="nx">→ farklı epoch bütçeleri ve öğrenme oranı çizelgesiyle tekrar</div></div>
+  <div class="lim"><b>Train doğruluğu farklı ölçülmüş</b><p>Ana tabloda finetune eğitim sırasında, frozen epoch sonunda ölçüldü.</p><div class="nx done">✓ Mekanizma analizinde ikisi de eval modunda ölçüldü</div></div>
+</div></div><div class="notes"><b>(1:00)</b> Dürüstçe say; hoca bunları nasılsa soracak, her birinin yanında sonraki adım var. 'G eğitim bütçesine bağlı' maddesi: epoch sayısı çok küçük olsaydı ince ayarın ezberlemeye zamanı kalmazdı; bu yüzden sonuç '8 epoch, standart ayarlar' altında geçerli. Frozen %0 gürültüde 5. epoch'ta platoya ulaşıyor, yani yetersiz eğitim olası değil — ama öğrenme oranı taraması yapılmadı.</div></section>
+<section class="slide vc" id="s16"><header><div class="kicker"><i></i>Alternatifler</div><h2>Alternatif yaklaşımlar ve ED'nin temel çizgi olarak seçilme nedeni</h2></header><div class="body">
+<div class="alts">
+  <div class="card"><h4>Gürültüye dayanıklı eğitim</h4><p>Etiket yumuşatma, GCE, Co-teaching, DivideMix</p></div>
+  <div class="card"><h4>Kısmi ince ayar</h4><p>LoRA / yalnızca üst katmanlar: iki uç arasında (Kim vd. 2024)</p></div>
+  <div class="card"><h4>Önce doğrusal, sonra tam ince ayar</h4><p>TURN (Ahn vd. 2024): iki kolun birleşimi</p></div>
+  <div class="card"><h4>Örnek ayıklama / yeniden etiketleme</h4><p>Kayıp tabanlı ayıklama, cleanlab</p></div>
+  <div class="card"><h4>Optimizasyon ayarları</h4><p>Düşük öğrenme oranı, ısınma, çizelge</p></div>
+  <div class="card accent"><h4>Neden ED temel çizgi?</h4><p>En yaygın savunma olduğu için temel çizgi seçildi. Zhu vd. (2022) dayanıklı eğitim yöntemlerinin tepe başarıyı çoğunlukla artırmadığını bildiriyor.</p></div>
+</div></div><div class="notes"><b>(0:45)</b> 'Başka ne yapabilirdin' sorusu için: gürültüyle başa çıkmanın başka yolları var (etiket yumuşatma, Co-teaching, DivideMix); ED onların yanında temel çizgi. Kim vd. ve Ahn vd. iki ucun arasını (LoRA, önce doğrusal sonra ince ayar) öneriyor. Sonraki deneylerin sırası sınırlılıklar slaytında.</div></section>
+<section class="slide vc" id="s17"><header><div class="kicker"><i></i>Demo</div><h2>Canlı demo: aynı akış, örnek veriyle</h2></header><div class="body">
+<div class="box-code"><code>python demo.py</code> &nbsp;·&nbsp; model önbellekteyse internetsiz &nbsp;·&nbsp; 1200 train / 300 val / 1140 test</div>
+<ol class="steps">
+  <li><b>Veri:</b> stratified örnek, sınıf dengesi</li>
+  <li><b>Gürültü:</b> gerçek oran = 0,400; <b>test etiketleri değişmedi: False</b>; örnek çevrilmiş etiket</li>
+  <li><b>3 strateji</b> koşar; epoch tablosu (gürültülü val F1 / temiz test F1)</li>
+  <li><b>Post-hoc ED ve G:</b> ED epoch'u ve G hesaplanır; beklenti, finetune'un G'sinin frozen'dan büyük olması</li>
+</ol>
+<p class="mut">Tam deney (36 koşu) <code>results/</code> altında önceden hesaplı: <code>python -m src.analyze</code> tablo ve grafikleri yeniden üretir · testler: <code>python -m pytest -q</code> (14 test).<br>Demo çalışmazsa: <code>results/summary_agg.csv</code> ve bu slaytlardaki grafikleri göster. Demo örnek veriyle çalıştığı için sayılar tam deneyden farklıdır.</p></div><div class="notes"><b>(demo ≈ 3 dk + sorular 5 dk)</b> Önce <code>python demo.py --skip_finetune</code> hızlı denemesi hazır dursun. Demo ZIP'ten çıkarılan klasörden çalıştırılacak. İlk çalıştırmada distilbert-base-uncased indirilir → internet gerekir; önceden bir kez çalıştırıp önbelleğe aldır. GTX 1060'lı laptopta torch'u cu126 ile kur.</div></section>
+</div>
 <script>
-  const s=[...document.querySelectorAll('.slide')]; let i=0;
-  const show=n=>{i=Math.max(0,Math.min(s.length-1,n)); s.forEach((e,k)=>e.classList.toggle('on',k===i)); location.hash=i+1;
-    s.forEach(e=>{ if(!e.querySelector('.foot')){ const f=document.createElement('div'); f.className='foot'; e.appendChild(f);} });
-    s[i].querySelector('.foot').textContent=(i+1)+' / '+s.length;};
-  document.addEventListener('keydown',e=>{
-    if(['ArrowRight','PageDown',' ','Enter'].includes(e.key)) show(i+1);
-    else if(['ArrowLeft','PageUp','Backspace'].includes(e.key)) show(i-1);
-    else if(e.key==='Home') show(0); else if(e.key==='End') show(s.length-1);
-    else if(e.key.toLowerCase()==='n') document.body.classList.toggle('shownotes');
-    else if(e.key.toLowerCase()==='f') document.documentElement.requestFullscreen?.();
-  });
-  document.addEventListener('click',e=>show(e.clientX>innerWidth/2?i+1:i-1));
-  show((parseInt(location.hash.slice(1))||1)-1);
+const stage=document.getElementById('stage');
+const S=[...document.querySelectorAll('.slide')];let i=0;
+S.forEach((e,k)=>{const f=document.createElement('div');f.className='foot';f.innerHTML='<span>BLG 607 · Gizem Kılıçaslan</span><span>'+(k+1)+' / '+S.length+'</span>';e.appendChild(f);});
+const prog=document.createElement('div');prog.className='prog';stage.appendChild(prog);
+function fit(){const s=Math.min(innerWidth/1280,innerHeight/720);stage.style.transform='translate('+((innerWidth-1280*s)/2)+'px,'+((innerHeight-720*s)/2)+'px) scale('+s+')';}
+function show(n){i=Math.max(0,Math.min(S.length-1,n));S.forEach((e,k)=>e.classList.toggle('on',k===i));prog.style.width=((i+1)/S.length*100)+'%';history.replaceState(null,'','#'+(i+1));}
+addEventListener('resize',fit);fit();
+addEventListener('keydown',e=>{
+  if(['ArrowRight','PageDown',' ','Enter'].includes(e.key)){e.preventDefault();show(i+1);}
+  else if(['ArrowLeft','PageUp','Backspace'].includes(e.key)){e.preventDefault();show(i-1);}
+  else if(e.key==='Home')show(0);else if(e.key==='End')show(S.length-1);
+  else if(e.key.toLowerCase()==='n')document.body.classList.toggle('shownotes');
+  else if(e.key.toLowerCase()==='f'){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen();}
+});
+addEventListener('click',e=>{if(e.target.closest('.notes'))return;show(e.clientX>innerWidth/2?i+1:i-1);});
+show((parseInt(location.hash.slice(1))||1)-1);
 </script>
-</body>
-</html>
+</body></html>

@@ -1,10 +1,12 @@
 \documentclass[conference]{IEEEtran}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
-\usepackage[turkish]{babel}
+% Turkce babel yoksa (ornegin eksik TeX kurulumu) yedek ayar kullanilir
+\IfFileExists{turkish.ldf}{\usepackage[turkish]{babel}}{\hyphenpenalty=2000 \tolerance=1500 \emergencystretch=2em}
 \usepackage{amsmath,amssymb}
 \usepackage{graphicx}
 \usepackage{booktabs}
+\usepackage{array}
 \usepackage{url}
 \usepackage{cite}
 \usepackage{listings}
@@ -16,15 +18,15 @@
 
 \title{Etiket Gürültüsü Erken Durdurmanın Değerini Nasıl Değiştirir:\\Metin Sınıflandırmada Tam İnce Ayar ve\\Dondurulmuş Temsil Karşılaştırması}
 
-\author{\IEEEauthorblockN{Yazar Bir\IEEEauthorrefmark{1}, Yazar İki\IEEEauthorrefmark{1}}
-\IEEEauthorblockA{\IEEEauthorrefmark{1}... Bölümü, ... Üniversitesi\\
-BLG 607 -- Ara Rapor\\
-\{eposta1, eposta2\}@...}}
+\author{\IEEEauthorblockN{Gizem Kılıçaslan\IEEEauthorrefmark{1}}
+\IEEEauthorblockA{\IEEEauthorrefmark{1}Bilgisayar Mühendisliği Bölümü, İstanbul Teknik Üniversitesi\\
+BLG 607 -- Proje Raporu\\
+kilicaslan25@itu.edu.tr}}
 
 \maketitle
 
 \begin{abstract}
-Metin veri kümelerinde neredeyse her zaman yanlış etiketler bulunur ve ince ayarlı bir transformer yeterince uzun eğitilirse bunları ezberlemeye başlar. Bu da epoch sayısını riskli bir seçim haline getirir. Biz, etiket gürültüsü arttıkça erken durdurmanın (ED) ne kadar işe yaradığını ve bunun önceden eğitilmiş modeli nasıl kullandığımıza bağlı olup olmadığını inceliyoruz. Tam ince ayarlı DistilBERT'i, dondurulmuş DistilBERT gövdesi üzerine tek bir doğrusal katmanla ve TF-IDF + lojistik regresyon temel yöntemiyle karşılaştırıyoruz. ED kazancı $G$'yi şöyle ölçüyoruz: gürültülü doğrulama F1'inin en yüksek olduğu epoch'taki temiz test makro-F1'i eksi son epoch'taki temiz test F1'i. AG News'in 10 bin örneklik bir alt kümesinde, \%0, 20, 40 ve 60 simetrik gürültü ve üç seed ile, ince ayarda $G$ değeri $0{,}005$'ten $0{,}402$'ye çıkarken dondurulmuş modelde yalnızca $0{,}000$'dan $0{,}050$'ye çıkıyor. ED olmadan ince ayar, \%20 gürültüde bile dondurulmuş modelin altına düşüyor (son F1 $0{,}817$ ve $0{,}886$); ED ile ise her gürültü düzeyinde onun üstünde kalıyor. Bu ara raporda kurduğumuz akışı, ilk eksiksiz deney kümesini (36 koşu), sonuçların nereye kadar güvenilir olduğunu ve bundan sonra yapmayı planladıklarımızı anlatıyoruz.
+Metin veri kümelerinde neredeyse her zaman yanlış etiketler bulunur ve ince ayarlı bir transformer yeterince uzun eğitilirse bunları ezberlemeye başlar. Bu da epoch sayısını riskli bir seçim haline getirir. Biz, etiket gürültüsü arttıkça erken durdurmanın (ED) ne kadar işe yaradığını ve bunun önceden eğitilmiş modeli nasıl kullandığımıza bağlı olup olmadığını inceliyoruz. Tam ince ayarlı DistilBERT'i, dondurulmuş DistilBERT gövdesi üzerine tek bir doğrusal katmanla ve TF-IDF + lojistik regresyon temel yöntemiyle karşılaştırıyoruz. ED kazancı $G$'yi şöyle ölçüyoruz: gürültülü doğrulama F1'inin en yüksek olduğu epoch'taki temiz test makro-F1'i eksi son epoch'taki temiz test F1'i. AG News'in 10 bin örneklik bir alt kümesinde, \%0, 20, 40 ve 60 simetrik gürültü ve üç seed ile, ince ayarda $G$ değeri $0{,}005$'ten $0{,}402$'ye çıkarken dondurulmuş modelde yalnızca $0{,}000$'dan $0{,}050$'ye çıkıyor. ED olmadan ince ayar, \%20 gürültüde bile dondurulmuş modelin altına düşüyor (son F1 $0{,}817$ ve $0{,}886$); ED ile ise her gürültü düzeyinde onun üstünde kalıyor. Ezberlemeyi ayrıca doğrudan ölçüyoruz: \%40 gürültüde ince ayarlı model, yanlış etiketli eğitim örneklerinin epoch 1'de yalnızca \%4,9'una, epoch 8'de \%95,3'üne uyuyor; dondurulmuş modelde bu oran en fazla \%10,5. Epoch'u temiz doğrulama etiketleriyle seçmek $G$'yi neredeyse hiç değiştirmiyor. Sonuçlar tek veri kümesi, tek gürültü türü ve üç seed ile sınırlıdır; sınırlılıkları ve alternatif yaklaşımları da tartışıyoruz.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -41,7 +43,7 @@ Metin sınıflandırma etiketleri kitle kaynaklı çalışmalardan, anahtar keli
 
 \textbf{Hipotez.} Simetrik gürültü oranı arttıkça, erken durdurmanın sağladığı temiz test F1 kazancı ($G$, Bölüm~\ref{sec:method}'de tanımlı) ince ayarlı transformerda dondurulmuş+doğrusal modele göre daha hızlı artar.
 
-\textbf{Katkılar.} Bu bir ara rapor ve yeni bir algoritma önermiyoruz. Şimdiye kadarki katkımız şunlar: (i) eğitim ve doğrulama verisine kontrollü gürültü ekleyen, test kümesini temiz tutan tekrarlanabilir bir akış; (ii) aynı gövdeyi üç farklı biçimde kullanan, epoch bazlı logları olan ilk eksiksiz deney (36 koşu); (iii) erken durdurmanın yararının gürültüyle nasıl büyüdüğünün somut bir ölçümü ve ince ayarlı modelin kaç yanlış etiketi ezberlediğine dair bir alt sınır. Sonuçların nerede güvenilir olmaktan çıktığını da açıkça yazdık (Bölüm~\ref{sec:limits}) ve bunları nasıl genişleteceğimizi anlattık (Bölüm~\ref{sec:future}).
+\textbf{Katkılar.} Yeni bir algoritma önermiyoruz; katkımız ölçüm ve karşılaştırmadır: (i) eğitim ve doğrulama verisine kontrollü gürültü ekleyen, test kümesini temiz tutan tekrarlanabilir bir akış; (ii) aynı gövdeyi üç farklı biçimde kullanan, epoch bazlı logları olan eksiksiz bir deney (36 koşu); (iii) erken durdurmanın yararının ($G$) gürültüyle nasıl büyüdüğünün iki kullanım biçimi için, seed bazında sınanmış ölçümü; (iv) ezberlemenin, etiketi çevrilmiş örnekler üzerinde epoch epoch doğrudan ölçümü; (v) epoch'u temiz doğrulama etiketleriyle seçmenin sonucu değiştirmediğinin gösterilmesi. Sonuçların nerede güvenilir olmaktan çıktığını (Bölüm~\ref{sec:limits}), alternatif yaklaşımları ve devam yollarını (Bölüm~\ref{sec:future}) de açıkça yazdık.
 
 %--------------------------------------------------------------------
 \section{Literatür Özeti}
@@ -49,26 +51,29 @@ Frénay ve Verleysen \cite{frenay2014survey} ile daha yakın zamanda Song vd. \c
 
 Bu gözlem ezberleme literatürüne uzanır. Zhang vd. \cite{zhang2017rethinking} standart ağların rastgele etiketleri öğrenebildiğini, Arpit vd. \cite{arpit2017closer} ise gerçek ve gürültülü veride eğitimin farklı ilerlediğini, basit örüntülerin önce öğrenildiğini göstermiştir. Li vd. \cite{li2020earlystopping}, uygun varsayımlar altında aşırı parametreli ağlarda erken durdurmalı gradyan inişinin etiket gürültüsüne karşı dayanıklı olduğunu kanıtlamıştır. Bu sonuçlar birlikte, durma epoch'unun gürültüye karşı ilk savunma hattı olduğunu düşündürür.
 
-Önceden eğitilmiş dil modellerinde BERT tipi kodlayıcılar \cite{devlin2019bert} ve damıtılmış sürümleri \cite{sanh2019distilbert} normalde uçtan uca ince ayarlanır. Hendrycks vd. \cite{hendrycks2019pretraining} ön eğitimin modeli etiket gürültüsüne karşı daha dayanıklı yaptığını bildirmiş, Zhu vd. \cite{zhu2022bertnoise} ise metin sınıflandırmada gürültülü etiketler altında BERT'i incelemiştir.
+Önceden eğitilmiş dil modellerinde BERT tipi kodlayıcılar \cite{devlin2019bert} ve damıtılmış sürümleri \cite{sanh2019distilbert} normalde uçtan uca ince ayarlanır. Hendrycks vd. \cite{hendrycks2019pretraining} ön eğitimin etiket gürültüsüne karşı dayanıklılığı artırdığını bildirmiştir. Ortam olarak en yakın çalışma Zhu vd.'dir \cite{zhu2022bertnoise}: BERT'i AG News'te (\%40, 60 ve 70 düzgün gürültü) ve IMDB'de, ayrıca zayıf denetimden gelen gerçek gürültüyle incelemişlerdir. Gürültü yönetimi yoksa doğruluğun erken bir zirveden sonra, BERT yanlış etiketleri ezberledikçe düştüğünü, bu yüzden erken durdurmanın şart olduğunu görmüşlerdir. Erken durdurmayı gürültülü doğrulama kümesiyle yapmışlar; temiz doğrulamaya göre fark çoğunlukla \%0,5'ten küçük, yüksek gürültüde yaklaşık \%2'ye kadar çıkıyor. BERT enjekte gürültüye dayanıklı, zayıf denetim gürültüsüne ise kırılgan bulunmuş; gürültü yönetimi yöntemleri tepe başarıyı nadiren artırmış. Tänzer vd. \cite{tanzer2022memorisation} NER'de ince ayarın üç aşamadan (uyum, oturma, ezberleme) geçtiğini ve bu görevde durma noktasının çok kritik olmadığını bildirir. Parametre-verimli ince ayar için Kim vd. \cite{kim2024clear}, sınırlı kapasitenin gürültülü etiketleri ezberlemeyi zorlaştırdığını, ama aynı sınırın gürültünün temiz örneklerin öğrenilmesine karışmasını da kolaylaştırdığını gösterir; Ahn vd. \cite{ahn2024turn} ise önce yalnızca doğrusal sınıflandırıcıyı eğitmenin özellik çıkarıcıyı gürültüden koruduğunu öne sürer; ardından gürültülü örnekleri ayıklayıp tüm ağı ince ayarlar.
 
-Bu çalışma nereye oturuyor? Önceki çalışmalar ince ayarlı modellerin gürültüyü ezberlediğini ve erken durdurmanın yardımcı olduğunu zaten söylüyor. Bizim eklediğimiz, erken durdurmanın \emph{ne kadar} yardımcı olduğunun sayısı ($G$); bunu aynı gövdeli dondurulmuş temsil modeliyle karşılaştırıyor ve gürültü oranı değişirken izliyoruz. Tablo~\ref{tab:related} en yakın çalışmaları özetler. Atıf yaptığımız literatür tam bir tarama değil, seçilmiş bir başlangıç noktasıdır; final raporunda genişleteceğiz.
+Bu çalışma nereye oturuyor? Önceki çalışmalar ince ayarlı modellerin gürültüyü ezberlediğini ve erken durdurmanın yardımcı olduğunu zaten gösteriyor; sonuçlarımız bununla uyumlu. Bizim eklediğimiz iki şey var: (i) erken durdurmanın \emph{ne kadar} yardımcı olduğunun sayısı ($G$), gürültü oranı boyunca ve aynı gövdeli dondurulmuş temsil modeliyle karşılaştırmalı; (ii) ezberlemenin çevrilmiş örnekler üzerinde epoch epoch doğrudan ölçümü. Tarayabildiğimiz literatürde birebir aynı düzeneği bulamadık; ancak bu tarama kapsamlı değildir. Tablo~\ref{tab:related} en yakın çalışmaları özetler.
 
 \begin{table}[t]
 \centering
 \caption{En yakın çalışmalar ve bu projeyle ilişkileri.}
 \label{tab:related}
 \footnotesize
-\begin{tabular}{@{}p{1.9cm}p{2.9cm}p{3.5cm}@{}}
+\raggedright
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{1.8cm}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{3.3cm}@{}}
 \toprule
-Çalışma & Katkısı & Bu projeyle ilişkisi \\
+Çalışma & Bulgusu & Bu projeyle ilişkisi \\
 \midrule
-Zhang vd.\ \cite{zhang2017rethinking} & Ağlar rastgele etiketleri öğrenebilir. & Başarısızlık biçimi olarak ezberlemeyi motive eder; biz bunu önceden eğitilmiş bir transformerda ölçüyoruz. \\
-Arpit vd.\ \cite{arpit2017closer} & Basit örüntüler gürültüden önce öğrenilir. & En iyi epoch'un erken olacağı beklentisini destekler. \\
-Li vd.\ \cite{li2020earlystopping} & Erken durdurma gürültüye karşı kanıtlanabilir dayanıklıdır (teori). & Biz değişen gürültü altında pratik kazancı $G$'yi ölçüyoruz. \\
-Hendrycks vd.\ \cite{hendrycks2019pretraining} & Ön eğitim gürültü dayanıklılığını artırır. & Önceden eğitilmiş özellikleri dondurma ve güncelleme durumunu karşılaştırıyoruz. \\
-Zhu vd.\ \cite{zhu2022bertnoise} & Metin sınıflandırmada gürültülü etiketlerle BERT. & Ortam olarak en yakın çalışma; biz dondurulmuş karşılaştırma ve $G$'yi ekliyoruz. \\
-Han vd.\ \cite{han2018coteaching}, Li vd.\ \cite{li2020dividemix} & Örnek seçen veya yeniden etiketleyen eğitim yöntemleri. & Henüz karşılaştırılmadı; genişletme olarak planlı. \\
-\textbf{Bu çalışma} & İnce ayar ve dondurulmuş+doğrusal için gürültüye göre $G$. & Erken durdurmanın ne kadar ve hangi model için yardımcı olduğunu ölçer. \\
+Zhang vd.\ \cite{zhang2017rethinking} & Ağlar rastgele etiketleri öğrenebilir. & Ezberlemeyi başarısızlık biçimi olarak motive eder. \\
+Arpit vd.\ \cite{arpit2017closer} & Basit örüntüler gürültüden önce öğrenilir. & Epoch 1'de ezberlemenin düşük olduğunu ölçüyoruz. \\
+Li vd.\ \cite{li2020earlystopping} & Erken durdurma gürültüye karşı kanıtlanabilir dayanıklıdır (teori). & Biz pratik kazancı $G$'yi ölçüyoruz. \\
+Zhu vd.\ \cite{zhu2022bertnoise} & AG News dahil BERT: ED şart, gürültülü doğrulama yeterli. & En yakın çalışma, bulgularımızla uyumlu; dondurulmuş karşılaştırma ve $G$ yok. \\
+Tänzer vd.\ \cite{tanzer2022memorisation} & NER'de uyum/oturma/ezberleme aşamaları; durma noktası az kritik. & Farklı görev; bizde sınıflamada ED çok kritik. \\
+Kim vd.\ \cite{kim2024clear} & Parametre-verimli ince ayar gürültüyü zor ezberler, ama gürültü temiz örneklerin öğrenilmesine daha kolay karışır. & frozen\_linear sonuçlarımızla paralel. \\
+Ahn vd.\ \cite{ahn2024turn} & Önce doğrusal sınıflandırıcı, sonra gürültülü örnekleri ayıklayıp tam ince ayar (TURN). & İki kolumuzun birleşimi; gelecek çalışma. \\
+Han vd.\ \cite{han2018coteaching}, Li vd.\ \cite{li2020dividemix} & Örnek seçen veya yeniden etiketleyen eğitim. & Karşılaştırılmadı; gelecek çalışma. \\
+\textbf{Bu çalışma} & İnce ayar ve dondurulmuş+doğrusal için gürültüye göre $G$; doğrudan ezberleme ölçümü. & Erken durdurmanın ne kadar ve hangi model için yardımcı olduğunu ölçer. \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -84,9 +89,9 @@ $r$ gürültü oranı için tam olarak $\mathrm{round}(r\,n)$ örnek düzgün bi
 \subsection{Modeller}
 Tüm sinirsel modeller aynı gövdeyi kullanır: \texttt{distilbert-base-uncased} \cite{sanh2019distilbert}, maksimum dizi uzunluğu 128.
 
-\textbf{finetune} tüm parametreleri AdamW ile eğitir (öğrenme oranı $2\times10^{-5}$, batch 32, 8 epoch, fp16 karışık hassasiyet). Erken durdurma ve öğrenme oranı çizelgesi yoktur; her epoch sonunda değerlendirilir ve loglanır.
+\textbf{finetune} tüm parametreleri (gövde $\approx$66,4\,M ve Hugging Face'in varsayılan sınıflandırma başlığı: [CLS] vektörü $\rightarrow$ $768{\times}768$ katman $\rightarrow$ ReLU $\rightarrow$ dropout $\rightarrow$ doğrusal; toplam $\approx$67\,M) AdamW ile eğitir (öğrenme oranı $2\times10^{-5}$, batch 32, 8 epoch, fp16 karışık hassasiyet). Erken durdurma ve öğrenme oranı çizelgesi yoktur; her epoch sonunda değerlendirilir ve loglanır.
 
-\textbf{frozen\_linear} gövdeyi dondurur. Token embedding'lerinin maske ağırlıklı ortalaması bir kez hesaplanıp önbelleğe alınır, üstüne tek bir \texttt{torch.nn.Linear} Adam ile (öğrenme oranı $10^{-3}$, batch 32) aynı 8 epoch boyunca eğitilir ve her epoch loglanır.
+\textbf{frozen\_linear} gövdeyi dondurur. Token embedding'lerinin maske ağırlıklı ortalaması bir kez hesaplanıp önbelleğe alınır, üstüne tek bir \texttt{torch.nn.Linear} ($768\rightarrow4$, yalnızca 3.076 parametre) Adam ile (öğrenme oranı $10^{-3}$, batch 32) aynı 8 epoch boyunca eğitilir ve her epoch loglanır.
 
 \textbf{baseline\_tfidf} TF-IDF (unigram ve bigram, 50 bin özellik) ve lojistik regresyondur. Epoch'u yoktur, bu yüzden yalnızca son sonucu ve $\Delta$F1'i raporluyoruz.
 
@@ -99,6 +104,9 @@ olup $e_{\mathrm{son}}=8$'dir. Tüm modeller için ayrıca temiz testte $\Delta\
 
 Hipotez $G$'nin \emph{ne kadar hızlı} büyüdüğüyle ilgili olduğundan onu iki yolla sınıyoruz: her seed ve model için $G$'ye gürültü oranına karşı düz bir çizgi uydurarak ve iki modelin $G$ farkının öngörülen işarete sahip olup olmadığına seed seed bakarak.
 
+\subsection{Ezberlemenin Doğrudan Ölçümü ve Temiz Doğrulamalı ED}
+Ana deneyle aynı veri, gürültü ve seed'lerle (\%20, 40 ve 60 gürültü; finetune ve frozen\_linear; 3 seed) ikinci bir koşu kümesi çalıştırdık. Her epoch sonunda, eval modunda, eğitim kümesinde üç şey ölçülür: çevrilmemiş örneklerde doğruluk, çevrilmiş örneklerde \emph{gürültülü (yanlış)} etikete uyum oranı (``ezberleme'') ve aynı örneklerde \emph{gerçek} etikete doğruluk. Aynı koşularda temiz doğrulama F1'i de kaydedildiği için epoch'u gürültülü yerine \emph{temiz} doğrulama etiketleriyle seçen bir ED varyantı ($G$ için bir üst sınır) hesaplanabilir. Ölçümler iki modelde de aynı biçimde alındığından, ana tablodaki eğitim doğruluğunun aksine doğrudan karşılaştırılabilir.
+
 \subsection{Bu Seçimleri Neden Yaptık}\label{sec:rationale}
 \textbf{Önce böl, sonra gürültü ekle.} Gürültü alt örnekleme ve bölmeden önce ya da test kümesine eklenseydi, temiz test skoru bozulmuş etiketlere karşı ölçülmüş olurdu. Sırayı sabitlemek test F1'ini dürüst bir genelleme ölçüsü olarak tutar. Her etiketi bağımsız olarak $r$ olasılıkla çevirmek yerine tam sayıda etiket çeviriyoruz; böylece her koşunun gürültü oranı tam olarak nominal orandır ve seed'ler arası fark etiketlerin \emph{kaçının} değil \emph{hangilerinin} yanlış olduğundan gelir.
 
@@ -106,7 +114,7 @@ Hipotez $G$'nin \emph{ne kadar hızlı} büyüdüğüyle ilgili olduğundan onu 
 
 \textbf{Tek gövde, iki kullanım biçimi.} finetune ve frozen\_linear için aynı DistilBERT'i kullanmak, aralarındaki ana farkı modelin ne kadarının değişebildiği yapar. DistilBERT ayrıca 12 tam ince ayar dahil 36 deneyi tek 8\,GB'lık GPU'da yaklaşık yarım saatte koşabilecek kadar küçüktür. Dondurulmuş model için mean pooling kullandık; bu, [CLS] vektörü ayrı bir cümle düzeyi hedefle eğitilmemiş bir kodlayıcıdan cümle vektörü almanın standart yoludur.
 
-\textbf{Eğitim sırasında durdurma kuralı yok.} Tüm yörüngeyi görebilmek için her koşuyu 8 epoch'un tamamında eğitiyor, ED'yi sonradan logdan okuyoruz. Böylece $G$ tek bir yörüngenin iki noktasını karşılaştırır ve ek rastgelelik getirmez. Epoch'u gürültülü doğrulama kümesiyle seçiyoruz, çünkü yalnızca gürültülü etiketi olan biri ancak bunu yapabilir; temiz doğrulamalı varyant bir üst sınır olarak planlıdır.
+\textbf{Eğitim sırasında durdurma kuralı yok.} Tüm yörüngeyi görebilmek için her koşuyu 8 epoch'un tamamında eğitiyor, ED'yi sonradan logdan okuyoruz. Böylece $G$ tek bir yörüngenin iki noktasını karşılaştırır ve ek rastgelelik getirmez. Epoch'u gürültülü doğrulama kümesiyle seçiyoruz, çünkü yalnızca gürültülü etiketi olan biri ancak bunu yapabilir; temiz doğrulamalı varyantı üst sınır olarak ayrıca hesapladık (Tablo~\ref{tab:cleanval}).
 
 \textbf{Varsayılanlar bilerek seçildi.} $2\times10^{-5}$ öğrenme oranı, batch 32 ve maksimum uzunluk 128 BERT ailesi ince ayarında yaygın varsayılanlardır. Bunları ayarlamadık, bu yüzden sonuçlar standart bir yapılandırmayı anlatır. AG News sınıflar açısından dengelidir ve alt örneklememiz stratified olduğundan makro-F1 doğruluğa yakındır, ama yine de sınıf bazında başarısızlıkları gösterir.
 
@@ -114,8 +122,8 @@ Hipotez $G$'nin \emph{ne kadar hızlı} büyüdüğüyle ilgili olduğundan onu 
 Gürültü oranı $r\in\{0;0{,}2;0{,}4;0{,}6\}$, seed'ler $\{0,1,2\}$ ve stratejiler $\{$finetune, frozen\_linear, baseline\_tfidf$\}$ toplam $4\times3\times3=36$ koşu verir. Seed gürültünün gerçekleşmesini, model başlangıcını ve veri sırasını belirler; 10 bin alt örnek ve train/doğrulama bölmesi sabittir. Her şey Python 3.12, PyTorch 2.11 (CUDA 12.8), Transformers 5.24, Datasets 5.2 ve scikit-learn 1.9 ile tek bir NVIDIA RTX 2080 SUPER üzerinde koştu. Kod, her koşunun epoch logları ve şekil betikleri proje deposundadır. Aynı seed'leri aynı makinede yeniden koşmak her epoch'un temiz test F1'ini birebir yeniden üretti; başka GPU veya kütüphane sürümlerinde son basamaklarda küçük farklar olabilir.
 
 %--------------------------------------------------------------------
-\section{Yapılan Çalışmalar ve Ön Ürün}
-Ön ürün, her aşama için bir modül içeren, yaklaşık 430 satır kaynak kodlu bir Python akışıdır (Şekil~\ref{fig:pipeline}): \texttt{data.py} yükler ve böler, \texttt{noise.py} gürültüyü ekler, \texttt{models.py} üç stratejiyi ve embedding önbelleğini içerir, \texttt{run.py} deneyleri koşar, \texttt{analyze.py} ED'yi, $G$'yi, tabloları ve şekilleri hesaplar.
+\section{Uygulama}
+Uygulama, her aşama için bir modül içeren, çekirdekte yaklaşık 430 satır kaynak kodlu bir Python akışıdır (Şekil~\ref{fig:pipeline}): \texttt{data.py} yükler ve böler, \texttt{noise.py} gürültüyü ekler, \texttt{models.py} üç stratejiyi ve embedding önbelleğini içerir, \texttt{run.py} deneyleri koşar, \texttt{analyze.py} ED'yi, $G$'yi, tabloları ve şekilleri hesaplar. \texttt{mechanism.py} ve \texttt{analyze\_mechanism.py} (yaklaşık 250 satır) ezberleme ölçümünü ve temiz doğrulamalı ED varyantını hesaplar.
 
 \begin{figure*}[t]
 \centering
@@ -129,26 +137,21 @@ Gürültü oranı $r\in\{0;0{,}2;0{,}4;0{,}6\}$, seed'ler $\{0,1,2\}$ ve stratej
 \node[box, right=of e] (f) {Sonradan ED, $G$,\\tablo, şekil\\(\texttt{analyze.py})};
 \foreach \s/\t in {a/b,b/c,c/d,d/e,e/f} \draw[->] (\s) -- (\t);
 \end{tikzpicture}
-\caption{Ön ürünün akışı. Resmi test kümesi (7.600 örnek) gürültü adımını atlar ve yalnızca temiz test F1'ini hesaplamak için kullanılır.}
+\caption{Uygulamanın akışı. Resmi test kümesi (7.600 örnek) gürültü adımını atlar ve yalnızca temiz test F1'ini hesaplamak için kullanılır.}
 \label{fig:pipeline}
 \end{figure*}
 
-Proje için birkaç özellik önemli. Biten her koşu (seed, gürültü oranı, strateji) \texttt{results/*.csv}'ye eklenir ve yeniden başlatmada atlanır; yarım kalan bir deney kaldığı yerden devam eder, bunu pratikte de kullanmamız gerekti (Bölüm~\ref{sec:issues}). \texttt{--max\_samples} ve \texttt{--epochs} bayrakları CPU'da hızlı deneme sağlar. CPU'da sentetik veriyle çalışan on dört birim testi gürültü eklemeyi, stratified bölmeyi, sonradan ED/$G$ mantığını (eşitlik durumu dahil) ve transformer olmayan iki modeli kapsar. Tipik kullanım ve log biçimi aşağıdadır.
+Proje için birkaç özellik önemli. Biten her koşu (seed, gürültü oranı, strateji) \texttt{results/*.csv}'ye eklenir ve yeniden başlatmada atlanır; yarım kalan bir deney kaldığı yerden devam eder, bunu pratikte de kullanmamız gerekti (Bölüm~\ref{sec:issues}). \texttt{--max\_samples} ve \texttt{--epochs} bayrakları CPU'da hızlı deneme sağlar. CPU'da sentetik veriyle çalışan on dört birim testi gürültü eklemeyi, stratified bölmeyi, sonradan ED/$G$ mantığını (eşitlik durumu dahil) ve transformer olmayan iki modeli kapsar. Tipik kullanım aşağıdadır.
 \begin{lstlisting}
 python -m src.run --max_samples 600 --epochs 2   # hizli CPU denemesi
 python -m src.run                                # tam deney
 python -m src.analyze                            # tablo + sekiller
 \end{lstlisting}
-\begin{lstlisting}
-seed,noise_type,noise_rate,strategy,epoch,noisy_val_f1,clean_test_f1,noisy_train_acc
-0,symmetric,0.4,finetune,1,0.555,0.893,0.525
-0,symmetric,0.4,finetune,8,0.375,0.558,0.920
-\end{lstlisting}
 Bir ince ayar koşusu (8k örnek, 8 epoch) yaklaşık 163\,sn sürer; frozen ve TF-IDF koşuları embedding'ler önbelleğe alındıktan sonra birkaç saniyedir.
 
 %--------------------------------------------------------------------
-\section{İlk Sonuçlar ve Değerlendirme}\label{sec:results}
-Tüm sayılar, 7.600 örneklik temiz test kümesinde üç seed ortalamasıdır; parantez içinde standart sapma ($n=3$) var. Tablo~\ref{tab:main} genel tabloyu verir, Şekil~\ref{fig:G} $G$'yi gürültü oranına göre, Şekil~\ref{fig:curves} temiz test F1'ini epoch epoch gösterir.
+\section{Sonuçlar ve Değerlendirme}\label{sec:results}
+Tüm sayılar, 7.600 örneklik temiz test kümesinde üç seed ortalamasıdır; parantez içinde standart sapma ($n=3$) var. Tablo~\ref{tab:main} genel tabloyu, Şekil~\ref{fig:G} ana sonuçları (son epoch, ED ile ve $G$), Şekil~\ref{fig:curves} temiz test F1'ini epoch epoch, Şekil~\ref{fig:mech} ezberlemenin doğrudan ölçümünü verir.
 
 \begin{table*}[t]
 \centering
@@ -177,12 +180,12 @@ Gürültü & Model & F1 Son & F1 ED & $G$ & $\Delta$F1 & Train doğ. \\
 \end{tabular}
 \end{table*}
 
-\begin{figure}[t]
+\begin{figure*}[t]
 \centering
-\includegraphics[width=0.85\columnwidth]{figs/G_vs_noise.pdf}
-\caption{Gürültü oranına göre ED kazancı $G$ (3 seed ortalaması $\pm$ std).}
+\includegraphics[width=0.98\textwidth]{figs/main_results_tr.pdf}
+\caption{Ana sonuçlar: (a) son epoch'ta ve (b) ED ile temiz test makro-F1, (c) ED kazancı $G$. Çizgi 3 seed ortalaması; (a, b)'de dikey çubuk seed aralığı, (c)'de noktalar tek tek seed'lerdir.}
 \label{fig:G}
-\end{figure}
+\end{figure*}
 
 \begin{figure*}[t]
 \centering
@@ -190,6 +193,13 @@ Gürültü & Model & F1 Son & F1 ED & $G$ & $\Delta$F1 & Train doğ. \\
 \includegraphics[width=0.4\textwidth]{figs/curves_frozen_linear.pdf}
 \caption{Farklı gürültü oranlarında epoch başına temiz test F1 (3 seed ortalaması). Sol: finetune; sağ: frozen\_linear.}
 \label{fig:curves}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.98\textwidth]{figs/mech_tr.pdf}
+\caption{Ezberlemenin doğrudan ölçümü (eğitim kümesinde, yalnızca etiketi çevrilmiş örnekler; 3 seed ortalaması, gölge seed aralığı). (a) finetune \%40 gürültüde epoch 1'de bu örneklerin çoğunu gerçek etikete göre doğru sınıflıyor, epoch 8'de yanlış etikete uyuyor; (b) frozen\_linear'da değişim yok; (c) son epoch'ta yanlış etikete uyum.}
+\label{fig:mech}
 \end{figure*}
 
 \subsection{Ne Bulduk}
@@ -217,70 +227,76 @@ Seed & \%20 & \%40 & \%60 & finetune & frozen \\
 
 \textbf{ED ile yine en iyi modeldir.} ED'li ince ayar \%20, 40 ve 60'ta 0,901, 0,894 ve 0,849'a ulaşır; bu ED'li frozen\_linear'ın (0,892; 0,880; 0,816) üstünde, TF-IDF'in ise çok üstündedir. Dondurulmuş model bu deneyde ancak ikisinin son epoch'u karşılaştırıldığında daha dayanıklı görünüyor; durma epoch'u seçildiğinde bu avantaj ortadan kalkıyor.
 
-\textbf{İnce ayarlı model yanlış etiketleri ezberliyor.} finetune'un en iyi epoch'u \%0 gürültüde ortalama 3,3 iken \%20, 40 ve 60'ta $1{,}7$, $1{,}3$ ve $1{,}3$'e iniyor; yani en iyi epoch neredeyse hep birinci ya da ikinci. Bundan sonra temiz test F1 düşerken gürültülü eğitim etiketlerindeki doğruluk artmaya devam ediyor. Seed 0, \%40 gürültüde test F1 0,893'ten (epoch 1) 0,558'e (epoch 8) düşerken gürültülü eğitim doğruluğu 0,525'ten 0,920'ye çıkıyor. Bunu bir sınıra dönüştürebiliriz. Bir model gürültülü eğitim etiketlerinin $a$ kadarıyla uyuşuyorsa, çevrilmemiş örneklerin en fazla $1-r$ kadarıyla uyuşabilir; dolayısıyla \emph{çevrilmiş} etiketlerin en az $(a-(1-r))/r$ kadarıyla uyuşmak zorundadır. Tablo~\ref{tab:main}'deki son epoch doğruluklarıyla ince ayar, \%20, 40 ve 60 gürültüde yanlış etiketlerin en az \%66'sını, \%81'ini ve \%90'ını öğrenmiş. frozen\_linear için doğruluk her gürültü düzeyinde $1-r$'nin altında, yani sınır sıfır: bu modelin bir şey ezberlediğini gösteren hiçbir şey yok. Bu sayılar eğitim sırasında ölçülen doğruluğu kullanıyor, bu yüzden yalnızca yol göstericidir; örnek bazında doğrudan ölçüm planımızın ilk maddesi (Bölüm~\ref{sec:future}).
+\textbf{İnce ayarlı model yanlış etiketleri ezberliyor.} finetune'un en iyi epoch'u \%0 gürültüde ortalama 3,3 iken \%20, 40 ve 60'ta $1{,}7$, $1{,}3$ ve $1{,}3$'e iniyor; yani en iyi epoch neredeyse hep birinci ya da ikinci. Bundan sonra temiz test F1 düşerken gürültülü eğitim etiketlerindeki doğruluk artmaya devam ediyor: seed 0, \%40 gürültüde test F1 0,893'ten (epoch 1) 0,558'e (epoch 8) düşerken gürültülü eğitim doğruluğu 0,525'ten 0,920'ye çıkıyor. Doğrudan ölçüm bunu açıkça gösteriyor (Şekil~\ref{fig:mech}). \%40 gürültüde, etiketi çevrilmiş eğitim örneklerinin epoch 1'de yalnızca \%4,9'u yanlış etikete göre sınıflanırken \%87,9'u \emph{gerçek} etikete göre doğru sınıflanıyor; epoch 8'de bu oranlar \%95,3 ve \%1,1: model önce temiz sinyali öğrenip sonra yanlış etikete kayıyor. Son epoch'ta yanlış etikete uyum \%20, 40 ve 60 gürültüde \%89,2, \%95,3 ve \%98,5; frozen\_linear'da \%4,5, \%5,5 ve \%10,5. Dondurulmuş model çevrilmiş örnekleri gerçek etiketlerine göre \%86 civarında doğrulukla sınıflamayı sürdürüyor (\%40 gürültü). Ana tablodaki eğitim doğruluğundan çıkarılan alt sınırlar (bir model gürültülü etiketlerin $a$ kadarına uyuyorsa çevrilmemişlerin en fazla $1-r$'ine uyabilir, yani çevrilmişlerin en az $(a-(1-r))/r$'sine uymak zorundadır; \%20, 40 ve 60'ta en az \%66, \%81 ve \%90) bu ölçümlerle tutarlıdır: gerçek değerler sınırların üstündedir.
 
 \textbf{Temel yöntem.} TF-IDF + lojistik regresyon düşük gürültüde en zayıf modeldir ve $\Delta$F1'i hızla büyür ($0{,}012$; $0{,}059$; $0{,}267$). Yine de \%20--40 gürültüde ED'siz ince ayardan daha kararlıdır.
+
+\textbf{ED için temiz doğrulama etiketi gerekmiyor.} Epoch'u temiz doğrulama etiketleriyle seçen varyantta (Tablo~\ref{tab:cleanval}) finetune için $G$ pratikte aynı kalıyor (fark en fazla $0{,}001$); frozen\_linear için fark en fazla $0{,}010$ ve \%60 gürültüde temiz seçim biraz daha iyi. Yani ED'yi sınırlayan gürültülü doğrulama kümesi değil; yüksek gürültüde ED'li F1'in düşmesi modelin gürültülü etiketlerden zaten daha az öğrenmesinden geliyor. İlk tahminimiz gürültülü seçimin ED'yi belirgin biçimde zayıflatacağıydı; ölçüm bunu yanlışladı. Bu, Zhu vd.'nin \cite{zhu2022bertnoise} gözlemiyle de uyumludur.
+
+\begin{table}[t]
+\centering
+\caption{ED'de epoch seçimi: gürültülü ve temiz doğrulama etiketleri (3 seed ortalaması).}
+\label{tab:cleanval}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}llcccc@{}}
+\toprule
+ & & \multicolumn{2}{c}{$G$} & \multicolumn{2}{c}{ED epoch'u} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}
+Model & Gürültü & gürültülü & temiz & gürültülü & temiz \\
+\midrule
+finetune & \%20 & 0,085 & 0,085 & 1,7 & 1,7 \\
+finetune & \%40 & 0,290 & 0,289 & 1,3 & 1,0 \\
+finetune & \%60 & 0,402 & 0,402 & 1,3 & 1,3 \\
+frozen\_linear & \%20 & 0,006 & 0,006 & 6,7 & 6,7 \\
+frozen\_linear & \%40 & 0,018 & 0,018 & 3,7 & 2,3 \\
+frozen\_linear & \%60 & 0,050 & 0,059 & 3,3 & 2,3 \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \subsection{Bu Sonuçlara Ne Kadar Güvenilebilir}\label{sec:limits}
 Birkaç şey ne iddia edebileceğimizi sınırlıyor; tabloların söylediğinden fazlası okunmasın diye hepsini yazıyoruz.
 
 \emph{Değişkenlik ve kapsam.} Üç seed yayılım hakkında yalnızca kaba bir fikir verir ve standart sapmalar $n=3$ ile hesaplandı. 10 bin alt örnek ve train/doğrulama bölmesi sabit; seed'ler yalnızca gürültüyü ve başlangıcı değiştiriyor. Tek veri kümesi (dört sınıf, görece kolay), tek gövde ve tek gürültü türü kullandık; başka durumlar için bir iddiamız yok.
 
-\emph{İki model yalnızca kapasite bakımından farklı değil.} finetune küçük öğrenme oranlı AdamW ve fp16 kullanıyor; frozen\_linear daha büyük öğrenme oranlı Adam. İkisini de ayarlamadık. \%0 gürültüde dondurulmuş model 5. epoch'tan sonra platoya yakın (temiz test F1 epoch 5--6'da $0{,}896$, epoch 8'de $0{,}894$), bu yüzden küçük $G$'sini yetersiz eğitimle açıklamak olası değil; ama farkı yalnızca kapasiteye bağlamadan önce bir öğrenme oranı taraması gerekiyor.
+\emph{İki model yalnızca kapasite bakımından farklı değil.} finetune küçük öğrenme oranlı AdamW ve fp16 kullanıyor; frozen\_linear daha büyük öğrenme oranlı Adam. İkisini de ayarlamadık. \%0 gürültüde dondurulmuş model 5. epoch'tan sonra platoya yakın (temiz test F1 epoch 5--6'da $0{,}896$, epoch 8'de $0{,}894$), bu yüzden küçük $G$'sini yetersiz eğitimle açıklamak olası değil; ama farkı yalnızca kapasiteye bağlamadan önce bir öğrenme oranı taraması gerekiyor. Ayrıca finetune Hugging Face'in iki katmanlı sınıflandırma başlığını ([CLS] vektörü) kullanırken frozen\_linear ortalama havuzlama ve tek bir doğrusal katman kullanıyor; bu fark da ayrıca ölçülmedi.
 
 \emph{$G$ eğitim bütçesine bağlıdır.} 8 epoch'tan sonra ince ayarlı modelin ezberlemek için bolca zamanı olmuştur. Daha küçük bir öğrenme oranı, çizelge veya daha az epoch sayıları değiştirir, ama etkinin yönünü muhtemelen değiştirmez.
 
-\emph{Gürültülü veride model seçimi.} ED gürültülü doğrulama kümesini kullanıyor. Sonradan aynı seed'lerle iki sinirsel modeli yeniden koşup epoch'u \emph{temiz} doğrulama etiketleriyle de seçtik: finetune için $G$ pratikte aynı ($0{,}085$; $0{,}289$; $0{,}402$ ve $0{,}085$; $0{,}290$; $0{,}402$), frozen\_linear için fark en fazla $0{,}010$. Yani ED'yi sınırlayan gürültülü doğrulama kümesi değil; yüksek gürültüde ED'li F1'in düşmesi modelin gürültülü etiketlerden zaten daha az öğrenmesinden geliyor.
+\emph{Gürültülü veride model seçimi.} ED gürültülü doğrulama kümesini kullanıyor; bunun sonucu sınırlayıp sınırlamadığını Tablo~\ref{tab:cleanval} ile sınadık ve sınırlamadığını gördük. Ancak bu ölçüm yalnızca iki sinirsel model ve üç seed için yapıldı ve doğrulama kümesi 2.000 örnekle sınırlıdır.
 
-\emph{Train doğruluğu aynı biçimde ölçülmedi.} finetune'da son epoch sırasında birikiyor, frozen\_linear'da epoch sonrasında hesaplanıyor; bu yüzden iki sütun doğrudan karşılaştırılmamalı.
+\emph{Train doğruluğu aynı biçimde ölçülmedi.} finetune'da son epoch sırasında birikiyor, frozen\_linear'da epoch sonrasında hesaplanıyor; bu yüzden iki sütun doğrudan karşılaştırılmamalı. Ezberleme ölçümünde (Şekil~\ref{fig:mech}) iki model de aynı biçimde, eval modunda ölçüldü.
 
 %--------------------------------------------------------------------
-\section{Karşılaşılan Sorunlar ve Sonraki Çalışmalar}\label{sec:future}
+\section{Karşılaşılan Sorunlar, Alternatifler ve Gelecek Çalışmalar}\label{sec:future}
 \subsection{Karşılaşılan Sorunlar}\label{sec:issues}
 Deneyin ortasında bilgisayarın güç kaynağı arızalandı. Bir koşunun satırları CSV'ye ancak koşu bitince yazıldığından yarım kalan hiçbir koşu kaydedilmedi. CSV'yi ve embedding önbelleğini kontrol edip yeniden başlattık; koşucu biten koşuları atlayıp devam etti ve 36 koşunun tamamı bitti. İkinci, daha küçük bir sorun, TF-IDF'in epoch'u olmadığı için $G$'nin onda tanımsız olması; bunun için yalnızca $\Delta$F1 raporluyoruz.
 
-\subsection{Planlanan Çalışmalar}
-Eklemek istediğimiz asıl şey ezberlemeye doğrudan bakmak. Doğru ve yanlış etiketli örneklerdeki eğitim doğruluğunu her epoch için ayrı ayrı izleyeceğiz. İnce ayar gerçekten önce temiz örnekleri, sonra çevrilmiş olanları öğreniyorsa bunu göreceğiz; böylece ezberleme anlatısı eğrilerin bir yorumu olmaktan çıkıp bir ölçüme dönüşecek.
+\subsection{Alternatif Yaklaşımlar}
+ED'ye karşı birkaç yol düşünülebilir. (i) Gürültüye dayanıklı eğitim: etiket yumuşatma, dayanıklı kayıplar, örnek seçen veya yeniden etiketleyen yöntemler \cite{han2018coteaching,li2020dividemix}. Zhu vd. \cite{zhu2022bertnoise} bunların BERT'te tepe başarıyı çoğunlukla artırmadığını bildirdiği için ED'yi temel çizgi olarak seçtik. (ii) İki uç arasında kalan kısmi ince ayar (LoRA, yalnızca üst katmanlar): Kim vd. \cite{kim2024clear} bunların gürültüyü ezberlemekte zorlandığını gösteriyor. (iii) Önce doğrusal sınıflandırıcıyı eğitip sonra tüm ağı ince ayarlamak \cite{ahn2024turn} (bu yöntem ayrıca gürültülü örnekleri ayıklar); iki kolumuzun birleşimidir. (iv) Küçük öğrenme oranı, ısınma ve çizelge.
 
-İkinci olarak hipotezin asimetrik, sınıfa bağlı gürültüde de geçerli olup olmadığını sınayacağız. Gerçek etiketleme hataları anlamca yakın sınıflar arasında, örneğin Business ile Sci/Tech arasında yoğunlaşma eğilimindedir ve simetrik gürültü bunu kaçırır. Üçüncü olarak deneyi daha zor, daha fazla sınıflı ikinci bir veri kümesinde tekrarlayacağız; bulgularımızın AG News'in kolay olmasının yan ürünü olmadığından emin olmak için.
+\subsection{Gelecek Çalışmalar}
+Öncelik sırasıyla: (1) daha fazla seed (5--10), daha sık bir gürültü ızgarası (örneğin \%10, 30 ve 50) ve $G$ farkı için bootstrap güven aralığı; (2) daha zor, daha fazla sınıflı ikinci bir veri kümesi, bulgularımızın AG News'in kolay olmasının yan ürünü olmadığından emin olmak için; (3) asimetrik, sınıfa bağlı gürültü; gerçek etiketleme hataları Business ile Sci/Tech gibi anlamca yakın sınıflar arasında yoğunlaşır ve simetrik gürültü bunu kaçırır; (4) öğrenme oranı ve optimizer taraması ile iki kolun başlık yapısının eşitlenmesi, farkın ne kadarının kapasiteden geldiğini ayırmak için; (5) başka bir gövde (örneğin BERT-base) ve kısmi ince ayar kolu.
 
-Dördüncü olarak istatistiği sağlamlaştıracağız: daha fazla seed (5 ile 10), daha sık bir gürültü ızgarası (örneğin \%10, 30 ve 50), farklı train/doğrulama bölmeleri ve $G$ farkı için uygun bir test veya bootstrap güven aralığı. Beşinci olarak ED için temiz doğrulama üst sınırını ekleyip sonuçların öğrenme oranına ve epoch sayısına duyarlılığına bakacağız; bu aynı zamanda yukarıdaki optimizer farkını da ele alır. Zaman kalırsa ED'yi etiket yumuşatma veya örnek seçimi gibi gürültüye dayanıklı bir eğitim yöntemiyle karşılaştıracağız \cite{han2018coteaching}.
-
-Tablo~\ref{tab:plan} her maddenin ne üretmesi gerektiğini listeler. Maddeleri değer ve maliyete göre sıraladık: 1 ve 5. maddeler mevcut koşucuyu kullanır ve yalnızca ek loglama veya farklı bir seçim kuralı gerektirir; 2 ve 3. maddeler yeni veri kodu ve yeni deneyler ister. Final raporu ayrıca temizlenmiş kodu, her şeyi yeniden üretme adımlarını içeren bir README'yi ve tüm sonuçları içerecek.
-
-\begin{table}[t]
-\centering
-\caption{Planlanan çalışmalar, beklenen çıktılar ve bağımlılıklar.}
-\label{tab:plan}
-\footnotesize
-\begin{tabular}{@{}p{1.7cm}p{3.2cm}p{2.3cm}@{}}
-\toprule
-Madde & Beklenen çıktı & Bağımlılık \\
-\midrule
-1. Mekanizma & Temiz ve çevrilmiş eğitim örneklerinde epoch başına doğruluk; her gürültü oranı için bir şekil. & finetune döngüsünde ek loglama. \\
-2. Asimetrik gürültü & Sınıfa bağlı çevirme matrisi için gürültüye göre $G$, Bölüm~\ref{sec:results} ile aynı biçimde. & Yeni gürültü fonksiyonu ve testleri. \\
-3. İkinci veri kümesi & Daha zor bir veri kümesinde aynı tablo ve şekiller. & Yükleyici; GPU zamanı. \\
-4. İstatistik & 5--10 seed, daha sık gürültü ızgarası, $G$ farkı için güven aralıkları. & GPU zamanı (ince ayar koşusu başına yaklaşık 3 dk). \\
-5. Temiz doğrulama sınırı & Temiz ve gürültülü seçimle ED kazancı; öğrenme oranı taraması. & Temiz doğrulama etiketleri (mevcut). \\
-6. Dayanıklı yöntemler & En az bir gürültüye dayanıklı yöntemle karşılaştırma. & Yalnızca zaman kalırsa. \\
-\bottomrule
-\end{tabular}
-\end{table}
 
 %--------------------------------------------------------------------
 \section{Sonuç}
-Etiket gürültüsü ve erken durdurmayı incelemek için tekrarlanabilir bir akış kurduk ve 36 koşuluk ilk eksiksiz deneyi çalıştırdık. Bu düzenekte erken durdurma, tam ince ayarlı DistilBERT'e dondurulmuş gövde + doğrusal sınıflandırıcıdan çok daha fazla yarar sağlıyor ve gürültü arttıkça bu fark büyüyor (\%60'ta $G=0{,}402$ ve $0{,}050$); üç seed'in her birinde de aynı sonuç çıkıyor. Aynı zamanda ED'li ince ayar her gürültü düzeyinde en iyi model; yani dondurulmuş modelin görünürdeki dayanıklılığı son epoch'ta karşılaştırmaktan geliyor. Sonuçlar ön niteliktedir: üç seed, tek veri kümesi, tek gürültü türü ve ayarlanmamış optimizer'lar var. Planlanan çalışmalar tam olarak bu sınırları hedefliyor.
+Etiket gürültüsü ve erken durdurmayı incelemek için tekrarlanabilir bir akış kurduk ve 36 koşuluk bir deney çalıştırdık. Bu düzenekte erken durdurma, tam ince ayarlı DistilBERT'e dondurulmuş gövde + doğrusal sınıflandırıcıdan çok daha fazla yarar sağlıyor ve gürültü arttıkça bu fark büyüyor (\%60'ta $G=0{,}402$ ve $0{,}050$; eğim 10 yüzde puan başına $\approx0{,}070$ ve $\approx0{,}008$); üç seed'in her birinde aynı sonuç çıkıyor. Ezberlemeyi doğrudan ölçtük: ince ayarlı model önce temiz sinyali öğreniyor, sonra çevrilmiş etiketlerin \%95'ine (\%40 gürültü) uyuyor; dondurulmuş model neredeyse hiç ezberlemiyor. ED'li ince ayar her gürültü düzeyinde en iyi model; dondurulmuş modelin görünürdeki dayanıklılığı son epoch'ta karşılaştırmaktan geliyor. Epoch'u temiz doğrulama etiketleriyle seçmek sonucu değiştirmiyor. Bu bulgular literatürdeki gözlemlerle uyumludur \cite{zhu2022bertnoise,li2020earlystopping}; yeni olan, ED'nin değerinin iki kullanım biçimi için gürültü oranına göre ölçülmesidir. Sonuçlar üç seed, tek veri kümesi, tek gürültü türü ve ayarlanmamış optimizer'larla sınırlıdır ve farkın yalnızca kapasiteden geldiğini iddia etmiyoruz.
 
 \begin{thebibliography}{99}
 \bibitem{zhang2017rethinking} C.~Zhang, S.~Bengio, M.~Hardt, B.~Recht, and O.~Vinyals, ``Understanding deep learning requires rethinking generalization,'' in \emph{Proc. ICLR}, 2017.
 \bibitem{arpit2017closer} D.~Arpit \emph{et al.}, ``A closer look at memorization in deep networks,'' in \emph{Proc. ICML}, 2017.
 \bibitem{frenay2014survey} B.~Fr\'enay and M.~Verleysen, ``Classification in the presence of label noise: A survey,'' \emph{IEEE Trans. Neural Netw. Learn. Syst.}, vol.~25, no.~5, 2014.
-\bibitem{song2023survey} H.~Song, M.~Kim, D.~Park, Y.~Shin, and J.-G.~Lee, ``Learning from noisy labels with deep neural networks: A survey,'' \emph{IEEE Trans. Neural Netw. Learn. Syst.}, 2023.
-\bibitem{li2020earlystopping} M.~Li, M.~Soltanolkotabi, and S.~Oymak, ``Gradient descent with early stopping is provably robust to label noise for overparameterized neural networks,'' in \emph{Proc. AISTATS}, 2020.
+\bibitem{song2023survey} H.~Song, M.~Kim, D.~Park, Y.~Shin, and J.-G.~Lee, ``Learning from noisy labels with deep neural networks: A survey,'' \emph{IEEE Trans. Neural Netw. Learn. Syst.}, vol.~34, no.~11, pp.~8135--8153, 2023.
+\bibitem{li2020earlystopping} M.~Li, M.~Soltanolkotabi, and S.~Oymak, ``Gradient descent with early stopping is provably robust to label noise for overparameterized neural networks,'' in \emph{Proc. AISTATS}, PMLR vol.~108, 2020.
 \bibitem{han2018coteaching} B.~Han \emph{et al.}, ``Co-teaching: Robust training of deep neural networks with extremely noisy labels,'' in \emph{Proc. NeurIPS}, 2018.
 \bibitem{li2020dividemix} J.~Li, R.~Socher, and S.~C.~H. Hoi, ``DivideMix: Learning with noisy labels as semi-supervised learning,'' in \emph{Proc. ICLR}, 2020.
 \bibitem{hendrycks2019pretraining} D.~Hendrycks, K.~Lee, and M.~Mazeika, ``Using pre-training can improve model robustness and uncertainty,'' in \emph{Proc. ICML}, 2019.
-\bibitem{zhu2022bertnoise} D.~Zhu, M.~A. Hedderich, F.~Zhai, D.~I. Adelani, and D.~Klakow, ``Is BERT robust to label noise? A study on learning with noisy labels in text classification,'' in \emph{Proc. Insights from Negative Results in NLP Workshop}, 2022.
+\bibitem{zhu2022bertnoise} D.~Zhu, M.~A. Hedderich, F.~Zhai, D.~I. Adelani, and D.~Klakow, ``Is BERT robust to label noise? A study on learning with noisy labels in text classification,'' in \emph{Proc. Third Workshop on Insights from Negative Results in NLP}, Dublin, Ireland, 2022, pp.~62--67.
+\bibitem{tanzer2022memorisation} M.~T\"anzer, S.~Ruder, and M.~Rei, ``Memorisation versus generalisation in pre-trained language models,'' in \emph{Proc. ACL}, Dublin, Ireland, 2022, pp.~7564--7578.
+\bibitem{kim2024clear} Y.~Kim, J.~Kim, and S.~Lee, ``Towards robust and generalized parameter-efficient fine-tuning for noisy label learning,'' in \emph{Proc. ACL}, Bangkok, Thailand, 2024, pp.~5922--5936.
+\bibitem{ahn2024turn} S.~Ahn, S.~Kim, J.~Ko, and S.-Y.~Yun, ``Fine-tuning pre-trained models for robustness under noisy labels,'' in \emph{Proc. IJCAI}, 2024, pp.~3643--3651.
 \bibitem{devlin2019bert} J.~Devlin, M.-W. Chang, K.~Lee, and K.~Toutanova, ``BERT: Pre-training of deep bidirectional transformers for language understanding,'' in \emph{Proc. NAACL-HLT}, 2019.
 \bibitem{sanh2019distilbert} V.~Sanh, L.~Debut, J.~Chaumond, and T.~Wolf, ``DistilBERT, a distilled version of BERT: smaller, faster, cheaper and lighter,'' arXiv:1910.01108, 2019.
 \bibitem{zhang2015charcnn} X.~Zhang, J.~Zhao, and Y.~LeCun, ``Character-level convolutional networks for text classification,'' in \emph{Proc. NeurIPS}, 2015.
