@@ -5,3 +5,4 @@ __pycache__/
 results_smoke/
 demo_out/
 dist/
+.venv/
